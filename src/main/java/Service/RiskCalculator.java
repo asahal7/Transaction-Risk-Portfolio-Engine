@@ -23,9 +23,14 @@ public class RiskCalculator {
 
     // Simulate risk fluctuations
     public static void simulateMarketFluctuations(Portfolio portfolio) {
+        simulateMarketFluctuations(portfolio, random);
+    }
+
+    // Overload allowing a seeded Random to be injected for deterministic testing
+    public static void simulateMarketFluctuations(Portfolio portfolio, Random random) {
         for (Asset asset : portfolio.getAssetsView()) {
             double changeFactor = 0.9 + 0.2 * random.nextDouble(); // +/-10%
-            asset.setValue(asset.getValue() * changeFactor);
+            portfolio.updateAssetValue(asset.getName(), asset.getValue() * changeFactor);
         }
     }
 }
