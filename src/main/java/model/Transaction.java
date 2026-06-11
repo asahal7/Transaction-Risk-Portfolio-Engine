@@ -16,9 +16,6 @@ public final class Transaction {
         if (assetname == null || assetname.trim().isEmpty()) {
             throw new IllegalArgumentException("Asset name must not be null or empty");
         }
-        if (amount <= 0) {
-            throw new IllegalArgumentException("Amount must be greater than zero");
-        }
 
         this.type = type;
         this.assetname = assetname;

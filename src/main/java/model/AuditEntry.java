@@ -24,9 +24,22 @@ public final class AuditEntry {
                       List<RejectionReason> reasons,
                       double beforeTotalValue,
                       double afterTotalValue) {
+        this(transactionId, Instant.now(), status, reasons, beforeTotalValue, afterTotalValue);
+    }
+
+    /**
+     * Used when reconstructing an entry from a stored row, where the
+     * timestamp was already assigned at insert time.
+     */
+    public AuditEntry(UUID transactionId,
+                      Instant timestamp,
+                      Status status,
+                      List<RejectionReason> reasons,
+                      double beforeTotalValue,
+                      double afterTotalValue) {
 
         this.transactionId = transactionId;
-        this.timestamp = Instant.now();
+        this.timestamp = timestamp;
         this.status = status;
         this.reasons = reasons == null
                 ? Collections.emptyList()

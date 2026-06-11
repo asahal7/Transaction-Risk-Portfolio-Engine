@@ -53,12 +53,12 @@ This project explores:
   Computes weighted portfolio risk across all assets (each asset's value as a proportion of total portfolio value, multiplied by its risk factor). Also simulates market fluctuations by applying random ±10% changes to asset values.
 
 - **Portfolio**  
-  Owns all mutable state and is solely responsible for:
-  - validating transactions  
-  - enforcing invariants  
-  - applying state changes  
-  - preventing duplicate execution  
-  - recording audit entries  
+  Backed by PostgreSQL — every operation reads/writes the database directly (no in-memory cache of asset values or totals). Solely responsible for:
+  - validating transactions
+  - enforcing invariants
+  - applying state changes
+  - preventing duplicate execution
+  - recording audit entries
 
 - **Validation & Audit Domain Objects**  
   Structured types model validation outcomes, rejection reasons, and audit entries to keep decision-making explicit and observable.
@@ -67,10 +67,41 @@ This separation ensures **clear ownership of responsibility**, a key principle i
 
 ---
 
+## 🗄 Database
+
+Portfolio state, applied transaction IDs, and the audit log are persisted in Postgres rather than held in memory. This means:
+- State survives restarts — no rehydration step needed.
+- Concurrency safety is handled at the database layer (`SELECT ... FOR UPDATE` row locks within a transaction for each `applyTransaction` call).
+- Plain JDBC is used (`org.postgresql:postgresql`) — no ORM — keeping the SQL explicit and the dependency footprint minimal.
+
+### Running locally
+
+```bash
+docker compose up -d        # starts Postgres on localhost:5433 and applies db/schema.sql
+mvn compile exec:java -Dexec.mainClass=Main   # or run Main from your IDE
+```
+
+Connection settings are read from environment variables (with sensible defaults matching `docker-compose.yml`):
+
+| Variable      | Default     |
+|---------------|-------------|
+| `DB_HOST`     | `localhost` |
+| `DB_PORT`     | `5433`      |
+| `DB_NAME`     | `portfolio` |
+| `DB_USER`     | `portfolio` |
+| `DB_PASSWORD` | `portfolio` |
+
+Tests use [Testcontainers](https://testcontainers.com/) to spin up a throwaway Postgres instance automatically — no manual setup needed for `mvn test`, but Docker must be running.
+
+---
+
 ## 🧪 Example Usage
 
 ```java
-Portfolio portfolio = new Portfolio(assets);
+DataSource dataSource = Database.createDataSource();
+Portfolio portfolio = new Portfolio(dataSource);
+
+portfolio.addAsset(new Asset("AAPL", 1000, 0.2));
 
 Transaction buy  = new Transaction(Transaction.Type.BUY,  "AAPL", 1000);
 Transaction sell = new Transaction(Transaction.Type.SELL, "AAPL", 500);
@@ -78,7 +109,7 @@ Transaction sell = new Transaction(Transaction.Type.SELL, "AAPL", 500);
 portfolio.applyTransaction(buy);
 portfolio.applyTransaction(sell);
 
-double totalValue = portfolio.getTotalValue(); // O(1)
+double totalValue = portfolio.getTotalValue();
 double risk = RiskCalculator.calculatePortfolioRisk(portfolio);
 ``` 
 
@@ -96,12 +127,12 @@ The portfolio guarantees:
 
 ## 🛠 Technologies Used
 
-- Java 8  
-- Object-Oriented Design  
-- Collections & State Management  
-- Invariant-based system design  
-
-*(No external frameworks — emphasis is on language fundamentals and system correctness.)*
+- Java 21
+- PostgreSQL (via plain JDBC, no ORM)
+- Docker / Docker Compose for local development
+- Testcontainers for integration testing
+- Object-Oriented Design
+- Invariant-based system design
 
 ---
 
@@ -116,8 +147,8 @@ Keeps all state mutation and invariants in one authoritative location.
 **Why validate instead of throwing for expected failures?**  
 Expected failures are part of normal system behaviour and should be observable, not exceptional.
 
-**Why cache total portfolio value?**  
-Improves performance while maintaining correctness through controlled updates.
+**Why no in-memory cache of portfolio state?**  
+Postgres is the single source of truth — every read and write goes straight to the database. This avoids drift between memory and storage, and lets correctness (e.g. `SELECT ... FOR UPDATE` row locks) be enforced by the database during concurrent access.
 
 These decisions mirror patterns used in real-world backend and financial systems.
 
@@ -125,11 +156,10 @@ These decisions mirror patterns used in real-world backend and financial systems
 
 ## 🔮 Future Improvements
 
-- More advanced risk and exposure models  
-- Transaction reversal / replay  
-- Persistent audit storage  
-- Concurrency-safe transaction application  
-- External API layer  
+- More advanced risk and exposure models
+- Transaction reversal / replay
+- External API layer (REST)
+- Connection pooling (e.g. HikariCP)
 
 ---
 
