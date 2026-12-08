@@ -222,6 +222,16 @@ public class Portfolio {
             return ValidationResult.rejected(reasons);
         }
 
+        // Re-check under the row lock: a concurrent copy of this transaction may
+        // have committed while we were waiting for the lock. Under READ COMMITTED
+        // this query sees that commit, so the duplicate is rejected and audited
+        // here instead of failing later on the applied_transactions primary key.
+        if (isAlreadyApplied(conn, tx.getId())) {
+            return ValidationResult.rejected(List.of(new RejectionReason(
+                    RejectionReason.Code.DUPLICATE_TRANSACTION,
+                    "Transaction already applied: " + tx.getId())));
+        }
+
         if (tx.getType() == Transaction.Type.SELL && assetValue < tx.getAmount()) {
             reasons.add(new RejectionReason(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE,
                     "Cannot sell " + tx.getAmount() + " from " + tx.getAssetName()

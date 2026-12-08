@@ -125,6 +125,29 @@ The portfolio guarantees:
 
 ---
 
+## 📊 Results: concurrency stress test
+
+[`PortfolioConcurrencyTest`](src/test/java/model/PortfolioConcurrencyTest.java) runs **4,000 transaction submissions from 16 threads against a single asset row in a real Postgres instance** (Testcontainers). It is the worst case for contention. Every transaction is submitted twice, back-to-back, so each one races a duplicate of itself. Sells are sized to keep the balance near zero, so many sells would overdraw the asset.
+
+| Metric | Result (typical run) |
+|---|---|
+| Submissions | 4,000 (2,000 unique × 2) |
+| Applied | ~1,810 |
+| Rejected: insufficient value | ~455 |
+| Duplicates rejected (audited) | ~1,735 |
+| **Double-applied transactions** | **0** |
+| **Lost updates** (final balance vs. ledger) | **0**: reconciles exactly |
+| **Oversells** (balance below zero) | **0** |
+| **Unaudited submissions** | **0**: every attempt has an audit entry |
+| Unexpected errors | 0 |
+| Throughput | 342–433 tx/s across 5 runs (8-core laptop, Docker Desktop) |
+
+All of these invariants are checked against the database after every run, not just logged. Throughput is limited on purpose by the setup: every write goes to one row lock, and each call opens a new JDBC connection because there is no connection pool (see Future Improvements).
+
+Run it with `mvn test -Dtest=PortfolioConcurrencyTest`.
+
+---
+
 ## 🛠 Technologies Used
 
 - Java 21
