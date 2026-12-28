@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,9 +46,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       plus the exact sum of every applied transaction's delta.</li>
  *   <li><b>No overselling:</b> the balance is never negative after any
  *       committed transaction.</li>
- *   <li><b>Full auditability:</b> every submission is either applied or
- *       rejected with an audited reason, including duplicates that race each
- *       other; no submission ends in an exception.</li>
+ *   <li><b>Full auditability:</b> every submission is applied,
+ *       rejected with a reason or answered with the original result, and is
+ *       audited either way; no submission ends in an exception.</li>
  * </ul>
  */
 class PortfolioConcurrencyTest extends IntegrationTest {
@@ -66,13 +65,13 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         portfolio.addAsset(new Asset(ASSET, BigDecimal.valueOf(INITIAL_BALANCE), 0.5));
 
         Random random = new Random(SEED);
-        Map<UUID, Long> deltaById = new HashMap<>();
+        Map<String, Long> deltaById = new HashMap<>();
         List<Transaction> submissions = new ArrayList<>(UNIQUE_TRANSACTIONS * SUBMISSIONS_PER_TRANSACTION);
         for (int i = 0; i < UNIQUE_TRANSACTIONS; i++) {
             boolean buy = random.nextBoolean();
             long amount = buy ? 1 + random.nextInt(100) : 1 + random.nextInt(150);
-            Transaction tx = new Transaction(buy ? Transaction.Type.BUY : Transaction.Type.SELL, ASSET, BigDecimal.valueOf(amount));
-            deltaById.put(tx.getId(), buy ? amount : -amount);
+            Transaction tx = trade(buy ? Transaction.Type.BUY : Transaction.Type.SELL, ASSET, BigDecimal.valueOf(amount));
+            deltaById.put(tx.idempotencyKey(), buy ? amount : -amount);
             for (int s = 0; s < SUBMISSIONS_PER_TRANSACTION; s++) {
                 submissions.add(tx); // adjacent copies → raced by different threads
             }
@@ -114,31 +113,32 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
 
         // ---- Gather results straight from the database ----
-        Set<UUID> appliedIds = new HashSet<>();
+        Set<String> appliedIds = new HashSet<>();
         int appliedRows = 0;
         int auditApplied = 0;
-        int auditDuplicateRejected = 0;
+        int auditReplayed = 0;
         int auditInsufficientRejected = 0;
         int auditOtherRejected = 0;
         int auditRejectedEntries = 0;
-        Set<UUID> auditAppliedIds = new HashSet<>();
+        Set<String> auditAppliedIds = new HashSet<>();
         BigDecimal minCommittedBalance = Money.MAX;
 
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement()) {
-            try (ResultSet rs = st.executeQuery("SELECT transaction_id FROM applied_transactions")) {
+            try (ResultSet rs = st.executeQuery("SELECT k.idempotency_key FROM idempotency_keys k "
+                    + "JOIN audit_log a ON a.id = k.audit_entry_id WHERE a.status = 'APPLIED'")) {
                 while (rs.next()) {
-                    appliedIds.add((UUID) rs.getObject(1));
+                    appliedIds.add(rs.getString(1));
                     appliedRows++;
                 }
             }
             // value_after is read while the asset row lock is held, so it
             // is the exact committed balance after each applied transaction.
             try (ResultSet rs = st.executeQuery(
-                    "SELECT transaction_id, value_after FROM audit_log WHERE status = 'APPLIED'")) {
+                    "SELECT idempotency_key, value_after FROM audit_log WHERE status = 'APPLIED'")) {
                 while (rs.next()) {
                     auditApplied++;
-                    auditAppliedIds.add((UUID) rs.getObject(1));
+                    auditAppliedIds.add(rs.getString(1));
                     minCommittedBalance = minCommittedBalance.min(rs.getBigDecimal(2));
                 }
             }
@@ -148,7 +148,6 @@ class PortfolioConcurrencyTest extends IntegrationTest {
                     "WHERE a.status = 'REJECTED' GROUP BY r.code")) {
                 while (rs.next()) {
                     switch (RejectionReason.Code.valueOf(rs.getString(1))) {
-                        case DUPLICATE_TRANSACTION -> auditDuplicateRejected = rs.getInt(2);
                         case INSUFFICIENT_ASSET_VALUE -> auditInsufficientRejected = rs.getInt(2);
                         default -> auditOtherRejected += rs.getInt(2);
                     }
@@ -158,16 +157,20 @@ class PortfolioConcurrencyTest extends IntegrationTest {
                 rs.next();
                 auditRejectedEntries = rs.getInt(1);
             }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM audit_log WHERE status = 'REPLAYED'")) {
+                rs.next();
+                auditReplayed = rs.getInt(1);
+            }
         }
 
         long expectedBalance = INITIAL_BALANCE;
-        for (UUID id : appliedIds) {
+        for (String id : appliedIds) {
             expectedBalance += deltaById.get(id);
         }
         BigDecimal finalBalance = valueOf(ASSET);
 
         int totalSubmissions = submissions.size();
-        int duplicatesBlocked = auditDuplicateRejected + blockedByIdempotencyKey.get();
+        int duplicatesBlocked = auditReplayed + blockedByIdempotencyKey.get();
         double seconds = elapsedNanos / 1e9;
 
         System.out.printf("""
@@ -189,7 +192,7 @@ class PortfolioConcurrencyTest extends IntegrationTest {
                 totalSubmissions, UNIQUE_TRANSACTIONS, SUBMISSIONS_PER_TRANSACTION,
                 appliedRows,
                 auditInsufficientRejected,
-                duplicatesBlocked, auditDuplicateRejected, blockedByIdempotencyKey.get(),
+                duplicatesBlocked, auditReplayed, blockedByIdempotencyKey.get(),
                 unexpected.size(),
                 finalBalance, expectedBalance,
                 minCommittedBalance,
@@ -211,16 +214,18 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         assertTrue(minCommittedBalance.signum() >= 0, "balance went negative: " + minCommittedBalance);
         assertTrue(finalBalance.signum() >= 0);
 
-        // Full auditability: racing duplicates are rejected and audited, never
-        // left to fail on the applied_transactions primary key.
+        // Full auditability: racing duplicates are answered and audited, never
+        // left to fail on the idempotency_keys primary key.
         assertEquals(0, blockedByIdempotencyKey.get(),
-                "duplicates must be audited rejections, not primary-key exceptions");
+                "duplicates must be audited replays, not primary-key exceptions");
 
         // Full accounting: every submission has exactly one audited outcome.
         assertEquals(0, auditOtherRejected);
-        assertEquals(auditRejectedEntries, auditDuplicateRejected + auditInsufficientRejected,
+        assertEquals(auditRejectedEntries, auditInsufficientRejected,
                 "each rejection carries exactly one reason in this workload");
-        assertEquals(totalSubmissions, appliedRows + auditRejectedEntries);
+        assertEquals(totalSubmissions, appliedRows + auditRejectedEntries + auditReplayed);
+        // Each key is decided once; every other submission gets that decision back.
+        assertEquals(UNIQUE_TRANSACTIONS, appliedRows + auditRejectedEntries);
 
         // Sanity: the workload actually exercised every path.
         assertTrue(appliedRows > 0);

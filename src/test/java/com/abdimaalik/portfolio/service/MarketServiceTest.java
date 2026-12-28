@@ -52,7 +52,7 @@ class MarketServiceTest extends IntegrationTest {
             market.applyRates(() -> {
                 // The update has read the value by now, so this trade has to wait for it.
                 trade.set(pool.submit(() -> portfolio.applyTransaction(
-                        new Transaction(Transaction.Type.BUY, "A", BigDecimal.valueOf(500)))));
+                        trade(Transaction.Type.BUY, "A", BigDecimal.valueOf(500)))));
                 waitUntilBlockedOnLock();
                 return new BigDecimal("1.1");
             });
@@ -99,6 +99,6 @@ class MarketServiceTest extends IntegrationTest {
         assertEquals(Money.MAX, valueOf("A"));
         assertMoney("1100", valueOf("B"));
         AuditEntry skipped = auditLog().get(0);
-        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, skipped.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, skipped.reasons().get(0).code());
     }
 }

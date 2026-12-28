@@ -3,7 +3,6 @@ package com.abdimaalik.portfolio.model;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * One row of the audit log.
@@ -19,7 +18,7 @@ public record AuditEntry(
         Instant createdAt,
         EventType eventType,
         Status status,
-        UUID transactionId,
+        String idempotencyKey,
         String assetName,
         BigDecimal amount,
         BigDecimal rate,
@@ -38,21 +37,28 @@ public record AuditEntry(
 
     public enum Status {
         APPLIED,
-        REJECTED
+        REJECTED,
+        /** A repeat of an earlier request, answered with the original result. */
+        REPLAYED
     }
 
     public static AuditEntry applied(Transaction tx, Asset before, Asset after) {
-        return new AuditEntry(0, null, eventTypeOf(tx), Status.APPLIED, tx.getId(), tx.getAssetName(),
-                tx.getAmount(), null, before.getValue(), after.getValue(), after.getVersion(), List.of());
+        return new AuditEntry(0, null, eventTypeOf(tx), Status.APPLIED, tx.idempotencyKey(), tx.assetName(),
+                tx.amount(), null, before.getValue(), after.getValue(), after.getVersion(), List.of());
     }
 
     /** @param asset the locked asset, or null if the transaction was rejected before locking one */
     public static AuditEntry rejected(Transaction tx, Asset asset, List<RejectionReason> reasons) {
         // An amount that breaks the money rules does not fit the column; the reason's message records it.
-        BigDecimal amount = Money.findProblem(tx.getAmount()).isEmpty() ? tx.getAmount() : null;
+        BigDecimal amount = Money.findProblem(tx.amount()).isEmpty() ? tx.amount() : null;
         BigDecimal value = asset == null ? null : asset.getValue();
-        return new AuditEntry(0, null, eventTypeOf(tx), Status.REJECTED, tx.getId(), tx.getAssetName(),
+        return new AuditEntry(0, null, eventTypeOf(tx), Status.REJECTED, tx.idempotencyKey(), tx.assetName(),
                 amount, null, value, value, asset == null ? null : asset.getVersion(), reasons);
+    }
+
+    public static AuditEntry replayed(Transaction tx) {
+        return new AuditEntry(0, null, eventTypeOf(tx), Status.REPLAYED, tx.idempotencyKey(), tx.assetName(),
+                tx.amount(), null, null, null, null, List.of());
     }
 
     public static AuditEntry marketUpdate(Asset before, Asset after, BigDecimal rate) {
@@ -67,7 +73,12 @@ public record AuditEntry(
                         "A rate of " + rate + " would take " + asset.getName() + " above " + Money.MAX + ".")));
     }
 
+    /** Whether this entry records the same request, regardless of how the amount was written. */
+    public boolean isFor(Transaction tx) {
+        return eventType == eventTypeOf(tx) && assetName.equals(tx.assetName()) && amount.compareTo(tx.amount()) == 0;
+    }
+
     private static EventType eventTypeOf(Transaction tx) {
-        return tx.getType() == Transaction.Type.BUY ? EventType.BUY : EventType.SELL;
+        return tx.type() == Transaction.Type.BUY ? EventType.BUY : EventType.SELL;
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.Random;
+import java.util.UUID;
 
 /** The original console demo. Runs only with the "demo" profile. */
 @Component
@@ -43,8 +44,8 @@ class DemoRunner implements CommandLineRunner {
         System.out.println("Initial Risk: " + portfolio.getSummary().risk());
 
         // Apply transactions
-        Transaction buyStock = new Transaction(Transaction.Type.BUY, "Stock A", BigDecimal.valueOf(2000));
-        Transaction sellBond = new Transaction(Transaction.Type.SELL, "Bond B", BigDecimal.valueOf(1000));
+        Transaction buyStock = new Transaction(UUID.randomUUID().toString(), Transaction.Type.BUY, "Stock A", BigDecimal.valueOf(2000));
+        Transaction sellBond = new Transaction(UUID.randomUUID().toString(), Transaction.Type.SELL, "Bond B", BigDecimal.valueOf(1000));
         portfolio.applyTransaction(buyStock);
         portfolio.applyTransaction(sellBond);
 

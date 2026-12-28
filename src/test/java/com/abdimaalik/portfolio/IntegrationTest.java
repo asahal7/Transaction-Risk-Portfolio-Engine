@@ -1,6 +1,7 @@
 package com.abdimaalik.portfolio;
 
 import com.abdimaalik.portfolio.model.AuditEntry;
+import com.abdimaalik.portfolio.model.Transaction;
 import com.abdimaalik.portfolio.service.MarketService;
 import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
@@ -50,7 +52,7 @@ public abstract class IntegrationTest {
     protected void cleanDatabase() throws SQLException {
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement()) {
-            st.execute("TRUNCATE TABLE audit_rejection_reasons, audit_log, applied_transactions, assets RESTART IDENTITY CASCADE");
+            st.execute("TRUNCATE TABLE audit_rejection_reasons, audit_log, idempotency_keys, assets RESTART IDENTITY CASCADE");
         }
     }
 
@@ -74,6 +76,11 @@ public abstract class IntegrationTest {
 
     protected List<AuditEntry> auditLog() {
         return portfolio.getAuditLog(0, 10_000).items();
+    }
+
+    /** A transaction with its own, never repeated, key. */
+    protected static Transaction trade(Transaction.Type type, String asset, BigDecimal amount) {
+        return new Transaction(UUID.randomUUID().toString(), type, asset, amount);
     }
 
     protected int countRows(String table) {

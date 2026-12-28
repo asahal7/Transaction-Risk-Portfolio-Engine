@@ -10,7 +10,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
+import java.util.Optional;
 
 @Repository
 public class AuditRepository {
@@ -21,17 +21,18 @@ public class AuditRepository {
         this.jdbc = jdbc;
     }
 
-    public void insert(AuditEntry entry) {
+    /** Returns the new entry's id. */
+    public long insert(AuditEntry entry) {
         long id = jdbc.sql("""
-                        INSERT INTO audit_log (event_type, status, transaction_id, asset_name, amount, rate,
+                        INSERT INTO audit_log (event_type, status, idempotency_key, asset_name, amount, rate,
                                                value_before, value_after, asset_version)
-                        VALUES (:eventType, :status, :transactionId, :assetName, :amount, :rate,
+                        VALUES (:eventType, :status, :idempotencyKey, :assetName, :amount, :rate,
                                 :valueBefore, :valueAfter, :assetVersion)
                         RETURNING id
                         """)
                 .param("eventType", entry.eventType().name())
                 .param("status", entry.status().name())
-                .param("transactionId", entry.transactionId(), Types.OTHER)
+                .param("idempotencyKey", entry.idempotencyKey())
                 .param("assetName", entry.assetName())
                 .param("amount", entry.amount(), Types.NUMERIC)
                 .param("rate", entry.rate(), Types.NUMERIC)
@@ -42,9 +43,22 @@ public class AuditRepository {
 
         for (RejectionReason reason : entry.reasons()) {
             jdbc.sql("INSERT INTO audit_rejection_reasons (audit_entry_id, code, message) VALUES (?, ?, ?)")
-                    .params(id, reason.getCode().name(), reason.getMessage())
+                    .params(id, reason.code().name(), reason.message())
                     .update();
         }
+        return id;
+    }
+
+    public Optional<AuditEntry> findById(long id) {
+        return jdbc.sql("""
+                        SELECT a.*, r.code, r.message
+                        FROM audit_log a
+                        LEFT JOIN audit_rejection_reasons r ON r.audit_entry_id = a.id
+                        WHERE a.id = ?
+                        ORDER BY r.code
+                        """)
+                .param(id)
+                .query(AuditRepository::readEntries).stream().findFirst();
     }
 
     /** Oldest first, with each entry's reasons loaded by the same query. */
@@ -87,7 +101,7 @@ public class AuditRepository {
                 rs.getTimestamp("created_at").toInstant(),
                 AuditEntry.EventType.valueOf(rs.getString("event_type")),
                 AuditEntry.Status.valueOf(rs.getString("status")),
-                rs.getObject("transaction_id", UUID.class),
+                rs.getString("idempotency_key"),
                 rs.getString("asset_name"),
                 rs.getBigDecimal("amount"),
                 rs.getBigDecimal("rate"),

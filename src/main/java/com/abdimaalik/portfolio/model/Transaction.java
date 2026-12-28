@@ -1,52 +1,30 @@
 package com.abdimaalik.portfolio.model;
 
 import java.math.BigDecimal;
-import java.util.UUID;
+import java.util.Objects;
 
-public final class Transaction {
+/**
+ * A request to buy or sell. The caller chooses the idempotency key and reuses
+ * it when retrying, so that the same request is never applied twice.
+ */
+public record Transaction(String idempotencyKey, Type type, String assetName, BigDecimal amount) {
+
+    public static final int MAX_KEY_LENGTH = 255;
+
     public enum Type { BUY, SELL }
 
-    private final UUID id;
-    private final Type type;
-    private final String assetname;
-    private final BigDecimal amount;
-
-    public Transaction(Type type, String assetname, BigDecimal amount) {
-        if (type == null) {
-            throw new IllegalArgumentException("Transaction type cannot be null");
+    public Transaction {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > MAX_KEY_LENGTH
+                || idempotencyKey.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Idempotency key must be 1 to " + MAX_KEY_LENGTH
+                    + " characters with no control characters");
         }
-        Asset.requireValidName(assetname);
-
-        this.type = type;
-        this.assetname = assetname;
-        this.amount = amount;
-        this.id = UUID.randomUUID();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public Type getType() {
-        return type;
-    }
-
-    public String getAssetName() {
-        return assetname;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
+        Objects.requireNonNull(type, "Transaction type cannot be null");
+        Asset.requireValidName(assetName);
     }
 
     /** The signed change this transaction makes to the asset's value. */
-    public BigDecimal getDelta() {
+    public BigDecimal delta() {
         return type == Type.BUY ? amount : amount.negate();
     }
-
-    @Override
-    public String toString() {
-        return "ID: " + id + " | " + type + " " + assetname + " | Amount: " + amount;
-    }
 }
-

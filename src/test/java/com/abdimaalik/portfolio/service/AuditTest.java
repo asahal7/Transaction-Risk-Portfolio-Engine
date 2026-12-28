@@ -66,7 +66,7 @@ class AuditTest extends IntegrationTest {
     void rejectionLeavesValueAndVersionUnchanged() {
         portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(100), 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", BigDecimal.valueOf(101)));
+        portfolio.applyTransaction(trade(Transaction.Type.SELL, "AAPL", BigDecimal.valueOf(101)));
 
         AuditEntry entry = auditLog().get(0);
         assertMoney("100", entry.valueBefore());
@@ -100,7 +100,7 @@ class AuditTest extends IntegrationTest {
         List<AuditEntry> entries = portfolio.getAuditLog(0, 2).items();
 
         assertEquals(2, entries.size());
-        assertEquals(List.of("a", "b"), entries.get(0).reasons().stream().map(r -> r.getMessage()).toList());
+        assertEquals(List.of("a", "b"), entries.get(0).reasons().stream().map(r -> r.message()).toList());
         assertEquals(List.of(), entries.get(1).reasons());
     }
 
@@ -125,7 +125,7 @@ class AuditTest extends IntegrationTest {
         assertEquals(1, queries.get());
     }
 
-    private static Transaction buy(String asset, long amount) {
-        return new Transaction(Transaction.Type.BUY, asset, BigDecimal.valueOf(amount));
+    private Transaction buy(String asset, long amount) {
+        return trade(Transaction.Type.BUY, asset, BigDecimal.valueOf(amount));
     }
 }

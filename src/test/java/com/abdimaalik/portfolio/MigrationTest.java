@@ -1,6 +1,7 @@
 package com.abdimaalik.portfolio;
 
 import com.abdimaalik.portfolio.model.AuditEntry;
+import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
 import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.Test;
@@ -38,11 +39,17 @@ class MigrationTest extends IntegrationTest {
             PortfolioService portfolio = app.getBean(PortfolioService.class);
             assertMoney("1500", portfolio.getTotalValue());
             assertEquals(1, portfolio.getAuditLog(0, 10).items().size());
-            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM applied_transactions", Integer.class));
+            String oldId = jdbc.queryForObject("SELECT idempotency_key FROM idempotency_keys", String.class);
+            assertEquals(oldId, portfolio.getAuditLog(0, 10).items().get(0).idempotencyKey());
 
             assertEquals(AuditEntry.EventType.LEGACY, portfolio.getAuditLog(0, 10).items().get(0).eventType());
 
-            portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
+            portfolio.applyTransaction(trade(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
+            assertMoney("2000", portfolio.getTotalValue());
+            // What an old id was used for is unknown, so reusing it must not apply anything.
+            assertEquals(RejectionReason.Code.IDEMPOTENCY_KEY_CONFLICT, portfolio.applyTransaction(
+                    new Transaction(oldId, Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)))
+                    .entry().reasons().get(0).code());
             assertMoney("2000", portfolio.getTotalValue());
             assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog(0, 10).items().get(1).status());
         }

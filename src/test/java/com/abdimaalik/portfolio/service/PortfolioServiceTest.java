@@ -6,7 +6,7 @@ import com.abdimaalik.portfolio.model.AuditEntry;
 import com.abdimaalik.portfolio.model.Money;
 import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
-import com.abdimaalik.portfolio.repository.AppliedTransactionRepository;
+import com.abdimaalik.portfolio.repository.IdempotencyRepository;
 import com.abdimaalik.portfolio.repository.AssetRepository;
 import com.abdimaalik.portfolio.repository.AuditRepository;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         Asset stock = new Asset("AAPL", BigDecimal.valueOf(1000), 0.2);
         portfolio.addAsset(stock);
 
-        Transaction buy = new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500));
+        Transaction buy = trade(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500));
 
         BigDecimal before = portfolio.getTotalValue();
 
@@ -47,7 +47,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         Asset bond = new Asset("BOND", BigDecimal.valueOf(2000), 0.05);
         portfolio.addAsset(bond);
 
-        Transaction sell = new Transaction(Transaction.Type.SELL, "BOND", BigDecimal.valueOf(300));
+        Transaction sell = trade(Transaction.Type.SELL, "BOND", BigDecimal.valueOf(300));
 
         BigDecimal before = portfolio.getTotalValue();
 
@@ -59,11 +59,11 @@ public class PortfolioServiceTest extends IntegrationTest {
     }
 
     @Test
-    void duplicateTransactionShouldBeRejected() {
+    void duplicateTransactionShouldNotBeAppliedAgain() {
         Asset crypto = new Asset("BTC", BigDecimal.valueOf(1000), 0.8);
         portfolio.addAsset(crypto);
 
-        Transaction tx = new Transaction(Transaction.Type.BUY, "BTC", BigDecimal.valueOf(200));
+        Transaction tx = trade(Transaction.Type.BUY, "BTC", BigDecimal.valueOf(200));
 
         portfolio.applyTransaction(tx);
 
@@ -77,15 +77,15 @@ public class PortfolioServiceTest extends IntegrationTest {
         // Total value should not change the second time
         assertEquals(afterFirst, afterSecond);
 
-        // Audit log should contain a rejection entry
+        // The repeat should still be audited
         assertEquals(2, auditLog().size());
-        assertEquals(AuditEntry.Status.REJECTED,
+        assertEquals(AuditEntry.Status.REPLAYED,
                 auditLog().get(1).status());
     }
 
     @Test
     void unknownAssetTransactionShouldBeRejected() {
-        Transaction tx = new Transaction(Transaction.Type.BUY, "GHOST", BigDecimal.valueOf(100));
+        Transaction tx = trade(Transaction.Type.BUY, "GHOST", BigDecimal.valueOf(100));
 
         portfolio.applyTransaction(tx);
 
@@ -95,7 +95,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
         assertEquals(1, entry.reasons().size());
-        assertEquals(RejectionReason.Code.UNKNOWN_ASSET, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.UNKNOWN_ASSET, entry.reasons().get(0).code());
     }
 
     @Test
@@ -103,7 +103,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         Asset stock = new Asset("AAPL", BigDecimal.valueOf(1000), 0.2);
         portfolio.addAsset(stock);
 
-        Transaction sell = new Transaction(Transaction.Type.SELL, "AAPL", BigDecimal.valueOf(5000));
+        Transaction sell = trade(Transaction.Type.SELL, "AAPL", BigDecimal.valueOf(5000));
 
         portfolio.applyTransaction(sell);
 
@@ -111,7 +111,7 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
-        assertEquals(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE, entry.reasons().get(0).code());
     }
 
     @Test
@@ -119,14 +119,14 @@ public class PortfolioServiceTest extends IntegrationTest {
         Asset stock = new Asset("AAPL", BigDecimal.valueOf(1000), 0.2);
         portfolio.addAsset(stock);
 
-        Transaction negativeAmount = new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(-50));
+        Transaction negativeAmount = trade(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(-50));
         portfolio.applyTransaction(negativeAmount);
 
         assertMoney("1000", portfolio.getTotalValue());
 
         AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
-        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).code());
     }
 
     @Test
@@ -149,7 +149,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> trades = pool.submit(() -> {
                 for (int i = 0; i < 200; i++) {
-                    portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "A", BigDecimal.valueOf(500)));
+                    portfolio.applyTransaction(trade(Transaction.Type.BUY, "A", BigDecimal.valueOf(500)));
                 }
             });
             while (!trades.isDone()) {
@@ -182,12 +182,12 @@ public class PortfolioServiceTest extends IntegrationTest {
     @Test
     void stateShouldPersistAcrossPortfolioInstances() {
         portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(1000), 0.2));
-        portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
+        portfolio.applyTransaction(trade(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
 
         // A second Portfolio instance backed by the same database should see the same state
         JdbcClient jdbc = JdbcClient.create(dataSource);
         PortfolioService second = new PortfolioService(new AssetRepository(jdbc),
-                new AppliedTransactionRepository(jdbc), new AuditRepository(jdbc));
+                new IdempotencyRepository(jdbc), new AuditRepository(jdbc));
         assertMoney("1500", second.getTotalValue());
         assertEquals(1, second.getAuditLog(0, 10).items().size());
     }
@@ -204,7 +204,7 @@ public class PortfolioServiceTest extends IntegrationTest {
     void decimalsAreExact() {
         portfolio.addAsset(new Asset("AAPL", new BigDecimal("0.1"), 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", new BigDecimal("0.2")));
+        portfolio.applyTransaction(trade(Transaction.Type.BUY, "AAPL", new BigDecimal("0.2")));
 
         assertMoney("0.3", valueOf("AAPL"));
     }
@@ -215,29 +215,29 @@ public class PortfolioServiceTest extends IntegrationTest {
     void amountsThatCannotBeStoredExactlyShouldBeRejected(BigDecimal amount) {
         portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(1000), 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", amount));
+        portfolio.applyTransaction(trade(Transaction.Type.BUY, "AAPL", amount));
 
         assertMoney("1000", valueOf("AAPL"));
         AuditEntry entry = auditLog().get(0);
-        assertEquals(RejectionReason.Code.INVALID_AMOUNT, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.INVALID_AMOUNT, entry.reasons().get(0).code());
     }
 
     @Test
     void zeroAmountShouldBeRejected() {
         portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(1000), 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", BigDecimal.ZERO));
+        portfolio.applyTransaction(trade(Transaction.Type.SELL, "AAPL", BigDecimal.ZERO));
 
         AuditEntry entry = auditLog().get(0);
-        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).code());
     }
 
     @Test
     void sellingTheExactBalanceShouldLeaveZeroAndNothingMoreToSell() {
         portfolio.addAsset(new Asset("AAPL", new BigDecimal("10.0001"), 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", new BigDecimal("10.0001")));
-        portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", new BigDecimal("0.0001")));
+        portfolio.applyTransaction(trade(Transaction.Type.SELL, "AAPL", new BigDecimal("10.0001")));
+        portfolio.applyTransaction(trade(Transaction.Type.SELL, "AAPL", new BigDecimal("0.0001")));
 
         assertMoney("0", valueOf("AAPL"));
         assertEquals(AuditEntry.Status.REJECTED, auditLog().get(1).status());
@@ -247,10 +247,10 @@ public class PortfolioServiceTest extends IntegrationTest {
     void buyingPastTheLargestStorableValueShouldBeRejected() {
         portfolio.addAsset(new Asset("AAPL", Money.MAX, 0.2));
 
-        portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", new BigDecimal("0.0001")));
+        portfolio.applyTransaction(trade(Transaction.Type.BUY, "AAPL", new BigDecimal("0.0001")));
 
         assertEquals(Money.MAX, valueOf("AAPL"));
         AuditEntry entry = auditLog().get(0);
-        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, entry.reasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, entry.reasons().get(0).code());
     }
 }
