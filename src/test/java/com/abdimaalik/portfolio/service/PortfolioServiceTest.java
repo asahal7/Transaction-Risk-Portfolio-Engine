@@ -1,20 +1,25 @@
-package com.abdimaalik.portfolio.model;
+package com.abdimaalik.portfolio.service;
 
 import com.abdimaalik.portfolio.IntegrationTest;
+import com.abdimaalik.portfolio.model.Asset;
+import com.abdimaalik.portfolio.model.AuditEntry;
+import com.abdimaalik.portfolio.model.RejectionReason;
+import com.abdimaalik.portfolio.model.Transaction;
+import com.abdimaalik.portfolio.repository.AppliedTransactionRepository;
+import com.abdimaalik.portfolio.repository.AssetRepository;
+import com.abdimaalik.portfolio.repository.AuditRepository;
 import org.junit.jupiter.api.Test;
-import com.abdimaalik.portfolio.service.RiskCalculator;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.sql.SQLException;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class PortfolioTest extends IntegrationTest {
+public class PortfolioServiceTest extends IntegrationTest {
 
     @Test
     void buyTransactionShouldIncreaseTotalValue() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         Asset stock = new Asset("AAPL", 1000, 0.2);
         portfolio.addAsset(stock);
 
@@ -31,8 +36,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void sellTransactionShouldDecreaseTotalValue() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         Asset bond = new Asset("BOND", 2000, 0.05);
         portfolio.addAsset(bond);
 
@@ -49,8 +52,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void duplicateTransactionShouldBeRejected() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         Asset crypto = new Asset("BTC", 1000, 0.8);
         portfolio.addAsset(crypto);
 
@@ -76,9 +77,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void unknownAssetTransactionShouldBeRejected() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
-
         Transaction tx = new Transaction(Transaction.Type.BUY, "GHOST", 100);
 
         portfolio.applyTransaction(tx);
@@ -94,8 +92,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void sellingMoreThanAvailableShouldBeRejected() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         Asset stock = new Asset("AAPL", 1000, 0.2);
         portfolio.addAsset(stock);
 
@@ -112,8 +108,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void zeroOrNegativeAmountTransactionShouldBeRejected() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         Asset stock = new Asset("AAPL", 1000, 0.2);
         portfolio.addAsset(stock);
 
@@ -129,8 +123,6 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void portfolioRiskShouldBeWeightedByAssetValue() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
         portfolio.addAsset(new Asset("Stock", 1000, 0.2));
         portfolio.addAsset(new Asset("Bond", 1000, 0.0));
 
@@ -142,39 +134,33 @@ public class PortfolioTest extends IntegrationTest {
 
     @Test
     void emptyPortfolioRiskShouldBeZero() {
-
-        Portfolio portfolio = new Portfolio(dataSource);
-
         assertEquals(0, RiskCalculator.calculatePortfolioRisk(portfolio));
     }
 
     @Test
     void marketFluctuationsWithSeededRandomShouldBeDeterministic() {
-
-        Portfolio portfolioA = new Portfolio(dataSource);
-        portfolioA.addAsset(new Asset("Stock", 1000, 0.2));
-        RiskCalculator.simulateMarketFluctuations(portfolioA, new Random(42));
-        double totalA = portfolioA.getTotalValue();
+        portfolio.addAsset(new Asset("Stock", 1000, 0.2));
+        RiskCalculator.simulateMarketFluctuations(portfolio, new Random(42));
+        double totalA = portfolio.getTotalValue();
 
         cleanDatabaseQuietly();
 
-        Portfolio portfolioB = new Portfolio(dataSource);
-        portfolioB.addAsset(new Asset("Stock", 1000, 0.2));
-        RiskCalculator.simulateMarketFluctuations(portfolioB, new Random(42));
-        double totalB = portfolioB.getTotalValue();
+        portfolio.addAsset(new Asset("Stock", 1000, 0.2));
+        RiskCalculator.simulateMarketFluctuations(portfolio, new Random(42));
+        double totalB = portfolio.getTotalValue();
 
         assertEquals(totalA, totalB, 1e-9);
     }
 
     @Test
     void stateShouldPersistAcrossPortfolioInstances() {
-
-        Portfolio first = new Portfolio(dataSource);
-        first.addAsset(new Asset("AAPL", 1000, 0.2));
-        first.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", 500));
+        portfolio.addAsset(new Asset("AAPL", 1000, 0.2));
+        portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", 500));
 
         // A second Portfolio instance backed by the same database should see the same state
-        Portfolio second = new Portfolio(dataSource);
+        JdbcClient jdbc = JdbcClient.create(dataSource);
+        PortfolioService second = new PortfolioService(new AssetRepository(jdbc),
+                new AppliedTransactionRepository(jdbc), new AuditRepository(jdbc));
         assertEquals(1500, second.getTotalValue());
         assertEquals(1, second.getAuditLog().size());
     }

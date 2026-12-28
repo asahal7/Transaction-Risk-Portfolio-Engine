@@ -1,9 +1,11 @@
 package com.abdimaalik.portfolio;
 
+import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
@@ -29,11 +31,23 @@ public abstract class IntegrationTest {
     @Autowired
     protected DataSource dataSource;
 
+    @Autowired
+    protected PortfolioService portfolio;
+
     @BeforeEach
     protected void cleanDatabase() throws SQLException {
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement()) {
             st.execute("TRUNCATE TABLE audit_rejection_reasons, audit_log, applied_transactions, assets RESTART IDENTITY CASCADE");
         }
+    }
+
+    protected int countRows(String table) {
+        return new JdbcTemplate(dataSource).queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+    }
+
+    /** Current value of an asset that is expected to exist. */
+    protected double valueOf(String asset) {
+        return portfolio.findAsset(asset).orElseThrow().getValue();
     }
 }

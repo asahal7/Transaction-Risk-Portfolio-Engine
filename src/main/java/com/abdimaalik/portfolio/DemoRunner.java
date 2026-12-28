@@ -1,8 +1,8 @@
 package com.abdimaalik.portfolio;
 
 import com.abdimaalik.portfolio.model.Asset;
-import com.abdimaalik.portfolio.model.Portfolio;
 import com.abdimaalik.portfolio.model.Transaction;
+import com.abdimaalik.portfolio.service.PortfolioService;
 import com.abdimaalik.portfolio.service.RiskCalculator;
 
 import org.springframework.boot.CommandLineRunner;
@@ -14,9 +14,9 @@ import org.springframework.stereotype.Component;
 @Profile("demo")
 class DemoRunner implements CommandLineRunner {
 
-    private final Portfolio portfolio;
+    private final PortfolioService portfolio;
 
-    DemoRunner(Portfolio portfolio) {
+    DemoRunner(PortfolioService portfolio) {
         this.portfolio = portfolio;
     }
 
@@ -28,13 +28,13 @@ class DemoRunner implements CommandLineRunner {
                 new Asset("Bond B", 5000, 0.05),
                 new Asset("Crypto C", 2000, 0.8)
         }) {
-            if (!portfolio.hasAsset(asset.getName())) {
+            if (portfolio.findAsset(asset.getName()).isEmpty()) {
                 portfolio.addAsset(asset);
             }
         }
 
         System.out.println("Initial Portfolio:");
-        System.out.println(portfolio);
+        print(portfolio);
         System.out.println("Initial Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
 
         // Apply transactions
@@ -44,13 +44,18 @@ class DemoRunner implements CommandLineRunner {
         portfolio.applyTransaction(sellBond);
 
         System.out.println("\nAfter Transactions:");
-        System.out.println(portfolio);
+        print(portfolio);
         System.out.println("Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
 
         // Simulate market changes
         RiskCalculator.simulateMarketFluctuations(portfolio);
         System.out.println("\nAfter Market Fluctuations:");
-        System.out.println(portfolio);
+        print(portfolio);
         System.out.println("Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
+    }
+
+    private static void print(PortfolioService portfolio) {
+        portfolio.getAssets().forEach(System.out::println);
+        System.out.println("Total Value: " + portfolio.getTotalValue());
     }
 }

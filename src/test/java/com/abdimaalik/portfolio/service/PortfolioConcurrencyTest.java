@@ -1,6 +1,9 @@
-package com.abdimaalik.portfolio.model;
+package com.abdimaalik.portfolio.service;
 
 import com.abdimaalik.portfolio.IntegrationTest;
+import com.abdimaalik.portfolio.model.Asset;
+import com.abdimaalik.portfolio.model.RejectionReason;
+import com.abdimaalik.portfolio.model.Transaction;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
@@ -58,7 +61,6 @@ class PortfolioConcurrencyTest extends IntegrationTest {
 
     @Test
     void concurrentContendedTransactionsPreserveAllInvariants() throws Exception {
-        Portfolio portfolio = new Portfolio(dataSource);
         portfolio.addAsset(new Asset(ASSET, INITIAL_BALANCE, 0.5));
 
         // Whole-number amounts keep the double arithmetic exact, so the final
@@ -162,7 +164,7 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         for (UUID id : appliedIds) {
             expectedBalance += deltaById.get(id);
         }
-        double finalBalance = portfolio.getAssetValue(ASSET);
+        double finalBalance = valueOf(ASSET);
 
         int totalSubmissions = submissions.size();
         int duplicatesBlocked = auditDuplicateRejected + blockedByIdempotencyKey.get();

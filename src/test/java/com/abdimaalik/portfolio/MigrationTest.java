@@ -1,8 +1,8 @@
 package com.abdimaalik.portfolio;
 
 import com.abdimaalik.portfolio.model.AuditEntry;
-import com.abdimaalik.portfolio.model.Portfolio;
 import com.abdimaalik.portfolio.model.Transaction;
+import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -33,13 +33,13 @@ class MigrationTest extends IntegrationTest {
                 + "SELECT transaction_id, 'APPLIED', 1000, 1500 FROM applied_transactions");
 
         try (ConfigurableApplicationContext app = startApplication(url)) {
-            Portfolio portfolio = app.getBean(Portfolio.class);
-            assertEquals(1500, portfolio.getAssetValue("AAPL"));
+            PortfolioService portfolio = app.getBean(PortfolioService.class);
+            assertEquals(1500, portfolio.getTotalValue());
             assertEquals(1, portfolio.getAuditLog().size());
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM applied_transactions", Integer.class));
 
             portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", 500));
-            assertEquals(2000, portfolio.getAssetValue("AAPL"));
+            assertEquals(2000, portfolio.getTotalValue());
             assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog().get(1).getStatus());
         }
 
