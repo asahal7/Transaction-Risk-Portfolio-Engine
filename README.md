@@ -1,199 +1,117 @@
+# Transaction Risk Portfolio Engine
 
-# Transaction Risk Portfolio Engine ⚙️💼
+[![CI](https://github.com/asahal7/Transaction-Risk-Portfolio-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/asahal7/Transaction-Risk-Portfolio-Engine/actions/workflows/ci.yml)
 
-A Java-based portfolio engine focused on **correctness, state integrity, and auditable transaction processing** for financial systems.
+A Java and PostgreSQL service that applies buy and sell transactions to a portfolio, keeps every balance exact under concurrent load, and can explain each balance from its audit log.
 
-This project simulates how real-world portfolio engines apply BUY/SELL transactions, enforce invariants, prevent duplicate execution, and clearly explain *why* a transaction was rejected — not just whether it failed.
+**Stack:** Java 21, Spring Boot, plain SQL through `JdbcClient` (no ORM), PostgreSQL 16, Flyway, HikariCP, JUnit 5, Testcontainers, Docker, GitHub Actions.
 
-The primary goal is to demonstrate **engineering decision-making** around immutability, idempotency, validation, and extensible system design — rather than surface-level feature output.
+## What it guarantees
 
----
+| Guarantee | How |
+|---|---|
+| A request is applied at most once, however often it is retried | The caller's idempotency key is claimed with `INSERT ... ON CONFLICT` |
+| A crash leaves nothing half done | Key, balance change, audit entry and stored result are one database transaction |
+| No lost updates between trades and market moves | Both lock the asset's row (`SELECT ... FOR UPDATE`) before reading it |
+| Money is exact | `BigDecimal` and `NUMERIC(19,4)`; amounts that do not fit are refused, not rounded |
+| A balance is never negative | Checked in Java under the lock, and by a database constraint |
+| Every balance can be explained | Audit entries hold the value before and after, and a version that orders them |
 
-## ❓ Why this project exists
+These hold under PostgreSQL's default `READ COMMITTED` isolation. There is no locking in Java, so several instances can share one database.
 
-Financial systems aren’t just about calculations — they’re about **controlled state transitions**.
+## Results
 
-This project explores:
-- How to safely apply buy/sell transactions to a portfolio
-- How to prevent invalid or duplicate transaction execution (idempotency)
-- How to maintain portfolio correctness while optimising performance
-- How to make transaction failures **observable and explainable**
-- How to design systems that remain extensible as complexity grows 📈
+`PortfolioConcurrencyTest` sends 4,000 submissions (2,000 transactions, each sent twice) from 16 threads to a **single asset row**, the worst case for contention. Measured over 5 runs on an 8-core laptop with PostgreSQL in Docker:
 
----
+| Metric | Result |
+|---|---|
+| Applied twice, lost or oversold | **0** |
+| Repeats answered with the original result | 2,000 of 2,000 |
+| Final balance compared with the audit log | Exact match in every run |
+| Throughput | 1,242 to 1,730 transactions/s (median 1,637) |
 
-## 🧠 Core Concepts Demonstrated
+`LedgerReconciliationTest` mixes buys, sells, market updates and shared idempotency keys across four assets, then rebuilds every balance from the audit log. It runs ten rounds with different seeds on every build.
 
-- **Invariant Enforcement**  
-  Portfolio state is protected across all operations, ensuring invalid transitions cannot corrupt system state.
+## Run it
 
-- **Transaction Identity & Immutability**  
-  Transactions are immutable and uniquely identified, separating transaction definition from application and enforcement logic.
-
-- **Idempotent Application**  
-  The portfolio guarantees that a transaction can only be applied once — even if the same transaction is submitted multiple times.
-
-- **Efficient State Aggregation**  
-  Portfolio value is cached and updated via deltas, reducing repeated recomputation to **O(1)** while preserving correctness.
-
-- **Auditable & Explainable Failures**  
-  Every transaction attempt is logged. Rejected transactions include structured rejection reasons rather than silent failures or unchecked exceptions.
-
----
-
-## 🏗 High-Level Architecture
-
-- **Transaction**  
-  Immutable representation of a financial action (BUY / SELL), containing identity, target asset, and amount.
-
-- **Asset**  
-  Represents an individual holding with a value and a risk factor (0–1 scale).
-
-- **RiskCalculator**  
-  Computes weighted portfolio risk across all assets (each asset's value as a proportion of total portfolio value, multiplied by its risk factor). Also simulates market fluctuations by applying random ±10% changes to asset values.
-
-- **Portfolio**  
-  Backed by PostgreSQL — every operation reads/writes the database directly (no in-memory cache of asset values or totals). Solely responsible for:
-  - validating transactions
-  - enforcing invariants
-  - applying state changes
-  - preventing duplicate execution
-  - recording audit entries
-
-- **Validation & Audit Domain Objects**  
-  Structured types model validation outcomes, rejection reasons, and audit entries to keep decision-making explicit and observable.
-
-This separation ensures **clear ownership of responsibility**, a key principle in maintainable backend and financial systems 🧩.
-
----
-
-## 🗄 Database
-
-Portfolio state, applied transaction IDs, and the audit log are persisted in Postgres rather than held in memory. This means:
-- State survives restarts — no rehydration step needed.
-- Concurrency safety is handled at the database layer (`SELECT ... FOR UPDATE` row locks within a transaction for each `applyTransaction` call).
-- Plain JDBC is used (`org.postgresql:postgresql`) — no ORM — keeping the SQL explicit.
-- The schema is versioned with Flyway (`src/main/resources/db/migration`) and migrated on startup, including databases created before Flyway was added.
-
-### Running locally
+Needs Docker.
 
 ```bash
-docker compose up -d        # starts Postgres on localhost:5433
-mvn spring-boot:run         # migrates the schema, then serves the API on localhost:8080
+cp .env.example .env          # then choose a password
+docker compose up --build --wait
 ```
 
-Connection settings are read from environment variables (with sensible defaults matching `docker-compose.yml`):
+The API is now on `http://localhost:8080`. To run the application from Maven instead, start only the database with `docker compose up -d postgres`, then `mvn spring-boot:run`.
 
-| Variable      | Default     |
-|---------------|-------------|
-| `DB_HOST`     | `localhost` |
-| `DB_PORT`     | `5433`      |
-| `DB_NAME`     | `portfolio` |
-| `DB_USER`     | `portfolio` |
-| `DB_PASSWORD` | `portfolio` |
-
-Tests use [Testcontainers](https://testcontainers.com/) to spin up a throwaway Postgres instance automatically — no manual setup needed for `mvn test`, but Docker must be running.
-
----
-
-## 🧪 Example Usage
-
-```java
-Portfolio portfolio = new Portfolio(dataSource); // or inject the Portfolio bean
-
-portfolio.addAsset(new Asset("AAPL", 1000, 0.2));
-
-Transaction buy  = new Transaction(Transaction.Type.BUY,  "AAPL", 1000);
-Transaction sell = new Transaction(Transaction.Type.SELL, "AAPL", 500);
-
-portfolio.applyTransaction(buy);
-portfolio.applyTransaction(sell);
-
-double totalValue = portfolio.getTotalValue();
-double risk = RiskCalculator.calculatePortfolioRisk(portfolio);
-``` 
-
----
-
-## ✅ Portfolio Guarantees
-
-The portfolio guarantees:
-- Transactions are applied at most once
-- State remains consistent after every operation
-- Invalid transactions are rejected with clear reasoning
-- Every transaction attempt is auditable
-
----
-
-## 📊 Results: concurrency stress test
-
-[`PortfolioConcurrencyTest`](src/test/java/com/abdimaalik/portfolio/model/PortfolioConcurrencyTest.java) runs **4,000 transaction submissions from 16 threads against a single asset row in a real Postgres instance** (Testcontainers). It is the worst case for contention. Every transaction is submitted twice, back-to-back, so each one races a duplicate of itself. Sells are sized to keep the balance near zero, so many sells would overdraw the asset.
-
-| Metric | Result (typical run) |
+| Variable | Default |
 |---|---|
-| Submissions | 4,000 (2,000 unique × 2) |
-| Applied | ~1,810 |
-| Rejected: insufficient value | ~455 |
-| Duplicates rejected (audited) | ~1,735 |
-| **Double-applied transactions** | **0** |
-| **Lost updates** (final balance vs. ledger) | **0**: reconciles exactly |
-| **Oversells** (balance below zero) | **0** |
-| **Unaudited submissions** | **0**: every attempt has an audit entry |
-| Unexpected errors | 0 |
-| Throughput | 342–433 tx/s across 5 runs (8-core laptop, Docker Desktop) |
+| `DB_HOST` | `localhost` |
+| `DB_PORT` | `5433` |
+| `DB_NAME` | `portfolio` |
+| `DB_USER` | `portfolio` |
+| `DB_PASSWORD` | none |
 
-All of these invariants are checked against the database after every run, not just logged. Throughput is limited on purpose by the setup: every write goes to one row lock, and these numbers were measured before connection pooling was added, when each call opened a new JDBC connection.
+## API
 
-Run it with `mvn test -Dtest=PortfolioConcurrencyTest`.
+| Request | Purpose |
+|---|---|
+| `POST /api/assets` | Add an asset |
+| `GET /api/assets`, `GET /api/assets/{name}` | View assets |
+| `POST /api/transactions` | Buy or sell; needs an `Idempotency-Key` header |
+| `GET /api/portfolio` | Total value and weighted risk |
+| `GET /api/audit-log?page=0&size=20` | Audit log, oldest first, up to 100 entries a page |
 
----
+```bash
+curl -X POST localhost:8080/api/assets -H 'Content-Type: application/json' \
+  -d '{"name": "AAPL", "value": 1000, "risk": 0.2}'
 
-## 🛠 Technologies Used
+curl -X POST localhost:8080/api/transactions -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-42' \
+  -d '{"type": "BUY", "assetName": "AAPL", "amount": 250.50}'
+```
 
-- Java 21
-- Spring Boot, with HikariCP connection pooling
-- PostgreSQL (via plain JDBC, no ORM)
-- Flyway for schema migrations
-- Docker / Docker Compose for local development
-- Testcontainers for integration testing
-- Object-Oriented Design
-- Invariant-based system design
+Sending the second request again returns the same status and body, plus an `Idempotency-Replayed: true` header. Rejections are replayed too: to try again after a `422`, use a new key.
 
----
+Errors use problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a stable `code`:
 
-## ⚖️ Design Trade-offs & Decisions
+```json
+{
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "Cannot sell 5000 from AAPL (only 1250.5000 available).",
+  "code": "INSUFFICIENT_ASSET_VALUE",
+  "auditEntryId": 2
+}
+```
 
-**Why immutability for transactions?**  
-Prevents accidental mutation and ensures transaction history is reliable.
+| Status | When |
+|---|---|
+| 400 | Invalid field, unreadable JSON or missing `Idempotency-Key` |
+| 404 | Unknown asset or URL |
+| 409 | Asset already exists, or the key was used for a different request |
+| 422 | Insufficient value, unknown asset in a trade, or a value above the limit |
+| 503 | Database unavailable |
 
-**Why centralise enforcement in `Portfolio`?**  
-Keeps all state mutation and invariants in one authoritative location.
+## Design decisions
 
-**Why validate instead of throwing for expected failures?**  
-Expected failures are part of normal system behaviour and should be observable, not exceptional.
+- **The key is claimed before the asset is locked.** Two requests can share a key but name different assets, so the asset lock alone cannot stop the second one. A competing request waits for the first: if that commits, it gets the stored result; if it crashes, it goes ahead.
+- **Rounding happens in one place.** Trades are never rounded. Market updates multiply, so `Money.applyRate` rounds half to even at 4 decimal places, and the audit entry stores the rate so the result can be recalculated.
+- **Market updates lock assets in name order**, so two of them cannot deadlock. They run in the service layer and are not exposed through the API.
+- **Risk comes from a single query**, so the total and the weights always describe the same moment.
+- **Invalid requests are refused before they reach the ledger.** A `400` from the API leaves no audit entry and does not use up the key.
+- **Migrations adopt existing databases.** Flyway upgrades databases created before it was added, and stops with a clear message if a value cannot be converted to exact money.
 
-**Why no in-memory cache of portfolio state?**  
-Postgres is the single source of truth — every read and write goes straight to the database. This avoids drift between memory and storage, and lets correctness (e.g. `SELECT ... FOR UPDATE` row locks) be enforced by the database during concurrent access.
+## Tests
 
-These decisions mirror patterns used in real-world backend and financial systems.
+```bash
+mvn verify                    # needs Docker; coverage report in target/site/jacoco
+```
 
----
+Integration tests run against a real PostgreSQL. They cover migrations from the original schema, database constraints, every endpoint and error, and crashes at each step of a trade, including a lost database connection. CI runs everything on each push and shows coverage in the job summary.
 
-## 🔮 Future Improvements
+## Limitations
 
-- More advanced risk and exposure models
-- Transaction reversal / replay
-- External API layer (REST)
-
----
-
-## 🎯 What this project demonstrates
-
-This project is less about output and more about **how systems should behave under constraints**.
-
-It reflects how I think about:
-- Backend correctness  
-- State ownership  
-- Defensive design  
-- Auditable systems  
-- Scalable abstractions  
+- No authentication, so do not expose it publicly as it is.
+- One portfolio per database.
+- All trades on an asset wait for the same row lock, which limits throughput per asset.
+- Idempotency keys are kept forever.
