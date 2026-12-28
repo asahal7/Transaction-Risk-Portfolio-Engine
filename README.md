@@ -72,13 +72,14 @@ This separation ensures **clear ownership of responsibility**, a key principle i
 Portfolio state, applied transaction IDs, and the audit log are persisted in Postgres rather than held in memory. This means:
 - State survives restarts — no rehydration step needed.
 - Concurrency safety is handled at the database layer (`SELECT ... FOR UPDATE` row locks within a transaction for each `applyTransaction` call).
-- Plain JDBC is used (`org.postgresql:postgresql`) — no ORM — keeping the SQL explicit and the dependency footprint minimal.
+- Plain JDBC is used (`org.postgresql:postgresql`) — no ORM — keeping the SQL explicit.
+- The schema is versioned with Flyway (`src/main/resources/db/migration`) and migrated on startup, including databases created before Flyway was added.
 
 ### Running locally
 
 ```bash
-docker compose up -d        # starts Postgres on localhost:5433 and applies db/schema.sql
-mvn compile exec:java -Dexec.mainClass=Main   # or run Main from your IDE
+docker compose up -d        # starts Postgres on localhost:5433
+mvn spring-boot:run -Dspring-boot.run.profiles=demo   # migrates the schema, then runs the console demo
 ```
 
 Connection settings are read from environment variables (with sensible defaults matching `docker-compose.yml`):
@@ -98,8 +99,7 @@ Tests use [Testcontainers](https://testcontainers.com/) to spin up a throwaway P
 ## 🧪 Example Usage
 
 ```java
-DataSource dataSource = Database.createDataSource();
-Portfolio portfolio = new Portfolio(dataSource);
+Portfolio portfolio = new Portfolio(dataSource); // or inject the Portfolio bean
 
 portfolio.addAsset(new Asset("AAPL", 1000, 0.2));
 
@@ -127,7 +127,7 @@ The portfolio guarantees:
 
 ## 📊 Results: concurrency stress test
 
-[`PortfolioConcurrencyTest`](src/test/java/model/PortfolioConcurrencyTest.java) runs **4,000 transaction submissions from 16 threads against a single asset row in a real Postgres instance** (Testcontainers). It is the worst case for contention. Every transaction is submitted twice, back-to-back, so each one races a duplicate of itself. Sells are sized to keep the balance near zero, so many sells would overdraw the asset.
+[`PortfolioConcurrencyTest`](src/test/java/com/abdimaalik/portfolio/model/PortfolioConcurrencyTest.java) runs **4,000 transaction submissions from 16 threads against a single asset row in a real Postgres instance** (Testcontainers). It is the worst case for contention. Every transaction is submitted twice, back-to-back, so each one races a duplicate of itself. Sells are sized to keep the balance near zero, so many sells would overdraw the asset.
 
 | Metric | Result (typical run) |
 |---|---|
@@ -142,7 +142,7 @@ The portfolio guarantees:
 | Unexpected errors | 0 |
 | Throughput | 342–433 tx/s across 5 runs (8-core laptop, Docker Desktop) |
 
-All of these invariants are checked against the database after every run, not just logged. Throughput is limited on purpose by the setup: every write goes to one row lock, and each call opens a new JDBC connection because there is no connection pool (see Future Improvements).
+All of these invariants are checked against the database after every run, not just logged. Throughput is limited on purpose by the setup: every write goes to one row lock, and these numbers were measured before connection pooling was added, when each call opened a new JDBC connection.
 
 Run it with `mvn test -Dtest=PortfolioConcurrencyTest`.
 
@@ -151,7 +151,9 @@ Run it with `mvn test -Dtest=PortfolioConcurrencyTest`.
 ## 🛠 Technologies Used
 
 - Java 21
+- Spring Boot, with HikariCP connection pooling
 - PostgreSQL (via plain JDBC, no ORM)
+- Flyway for schema migrations
 - Docker / Docker Compose for local development
 - Testcontainers for integration testing
 - Object-Oriented Design
@@ -182,7 +184,6 @@ These decisions mirror patterns used in real-world backend and financial systems
 - More advanced risk and exposure models
 - Transaction reversal / replay
 - External API layer (REST)
-- Connection pooling (e.g. HikariCP)
 
 ---
 

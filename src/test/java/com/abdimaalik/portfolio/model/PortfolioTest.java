@@ -1,56 +1,15 @@
-package model;
+package com.abdimaalik.portfolio.model;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
+import com.abdimaalik.portfolio.IntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import service.RiskCalculator;
+import com.abdimaalik.portfolio.service.RiskCalculator;
 
-import javax.sql.DataSource;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@Testcontainers
-public class PortfolioTest {
-
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>("postgres:16-alpine");
-
-    static DataSource dataSource;
-
-    @BeforeAll
-    static void setUpDatabase() throws IOException, SQLException {
-        PGSimpleDataSource ds = new PGSimpleDataSource();
-        ds.setUrl(POSTGRES.getJdbcUrl());
-        ds.setUser(POSTGRES.getUsername());
-        ds.setPassword(POSTGRES.getPassword());
-        dataSource = ds;
-
-        String schema = Files.readString(Path.of("db/schema.sql"));
-        try (Connection conn = dataSource.getConnection();
-             Statement st = conn.createStatement()) {
-            st.execute(schema);
-        }
-    }
-
-    @AfterEach
-    void cleanDatabase() throws SQLException {
-        try (Connection conn = dataSource.getConnection();
-             Statement st = conn.createStatement()) {
-            st.execute("TRUNCATE TABLE audit_rejection_reasons, audit_log, applied_transactions, assets RESTART IDENTITY CASCADE");
-        }
-    }
+public class PortfolioTest extends IntegrationTest {
 
     @Test
     void buyTransactionShouldIncreaseTotalValue() {

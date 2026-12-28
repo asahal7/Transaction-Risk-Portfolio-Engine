@@ -1,4 +1,4 @@
-package model;
+package com.abdimaalik.portfolio.model;
 
 import javax.sql.DataSource;
 import java.sql.Connection;

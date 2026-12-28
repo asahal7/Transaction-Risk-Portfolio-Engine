@@ -1,16 +1,27 @@
-import db.Database;
-import model.Asset;
-import model.Portfolio;
-import model.Transaction;
-import service.RiskCalculator;
+package com.abdimaalik.portfolio;
 
-import javax.sql.DataSource;
+import com.abdimaalik.portfolio.model.Asset;
+import com.abdimaalik.portfolio.model.Portfolio;
+import com.abdimaalik.portfolio.model.Transaction;
+import com.abdimaalik.portfolio.service.RiskCalculator;
 
-public class Main {
-    public static void main(String[] args) {
-        DataSource dataSource = Database.createDataSource();
-        Portfolio portfolio = new Portfolio(dataSource);
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Component;
 
+/** The original console demo. Runs only with the "demo" profile. */
+@Component
+@Profile("demo")
+class DemoRunner implements CommandLineRunner {
+
+    private final Portfolio portfolio;
+
+    DemoRunner(Portfolio portfolio) {
+        this.portfolio = portfolio;
+    }
+
+    @Override
+    public void run(String... args) {
         // Seed assets (skip any that already exist from a previous run)
         for (Asset asset : new Asset[] {
                 new Asset("Stock A", 1000, 0.2),

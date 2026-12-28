@@ -1,16 +1,8 @@
-package model;
+package com.abdimaalik.portfolio.model;
 
-import org.junit.jupiter.api.BeforeAll;
+import com.abdimaalik.portfolio.IntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.postgresql.ds.PGSimpleDataSource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-import javax.sql.DataSource;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -55,8 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       other; no submission ends in an exception.</li>
  * </ul>
  */
-@Testcontainers
-class PortfolioConcurrencyTest {
+class PortfolioConcurrencyTest extends IntegrationTest {
 
     private static final int THREADS = 16;
     private static final int UNIQUE_TRANSACTIONS = 2_000;
@@ -64,27 +55,6 @@ class PortfolioConcurrencyTest {
     private static final long INITIAL_BALANCE = 1_000;
     private static final String ASSET = "HOT";
     private static final long SEED = 42;
-
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>("postgres:16-alpine");
-
-    static DataSource dataSource;
-
-    @BeforeAll
-    static void setUpDatabase() throws IOException, SQLException {
-        PGSimpleDataSource ds = new PGSimpleDataSource();
-        ds.setUrl(POSTGRES.getJdbcUrl());
-        ds.setUser(POSTGRES.getUsername());
-        ds.setPassword(POSTGRES.getPassword());
-        dataSource = ds;
-
-        String schema = Files.readString(Path.of("db/schema.sql"));
-        try (Connection conn = dataSource.getConnection();
-             Statement st = conn.createStatement()) {
-            st.execute(schema);
-        }
-    }
 
     @Test
     void concurrentContendedTransactionsPreserveAllInvariants() throws Exception {

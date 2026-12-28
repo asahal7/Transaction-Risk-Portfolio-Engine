@@ -1,7 +1,7 @@
-package service;
+package com.abdimaalik.portfolio.service;
 
-import model.Asset;
-import model.Portfolio;
+import com.abdimaalik.portfolio.model.Asset;
+import com.abdimaalik.portfolio.model.Portfolio;
 
 import java.util.Random;
 

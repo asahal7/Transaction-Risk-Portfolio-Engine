@@ -1,4 +1,4 @@
-package model;
+package com.abdimaalik.portfolio.model;
 import java.util.UUID;
 
 public final class Transaction {

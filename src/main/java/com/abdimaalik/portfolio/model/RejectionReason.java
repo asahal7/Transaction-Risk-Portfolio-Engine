@@ -1,4 +1,4 @@
-package model;
+package com.abdimaalik.portfolio.model;
 
 public final class RejectionReason {
 
