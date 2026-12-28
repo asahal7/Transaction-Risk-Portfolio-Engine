@@ -37,14 +37,14 @@ class MigrationTest extends IntegrationTest {
         try (ConfigurableApplicationContext app = startApplication(url)) {
             PortfolioService portfolio = app.getBean(PortfolioService.class);
             assertMoney("1500", portfolio.getTotalValue());
-            assertEquals(1, portfolio.getAuditLog().size());
+            assertEquals(1, portfolio.getAuditLog(0, 10).items().size());
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM applied_transactions", Integer.class));
 
-            assertEquals(AuditEntry.EventType.LEGACY, portfolio.getAuditLog().get(0).eventType());
+            assertEquals(AuditEntry.EventType.LEGACY, portfolio.getAuditLog(0, 10).items().get(0).eventType());
 
             portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
             assertMoney("2000", portfolio.getTotalValue());
-            assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog().get(1).status());
+            assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog(0, 10).items().get(1).status());
         }
 
         // Restarting must not try to migrate again.

@@ -78,9 +78,9 @@ public class PortfolioServiceTest extends IntegrationTest {
         assertEquals(afterFirst, afterSecond);
 
         // Audit log should contain a rejection entry
-        assertEquals(2, portfolio.getAuditLog().size());
+        assertEquals(2, auditLog().size());
         assertEquals(AuditEntry.Status.REJECTED,
-                portfolio.getAuditLog().get(1).status());
+                auditLog().get(1).status());
     }
 
     @Test
@@ -90,9 +90,9 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(tx);
 
         assertMoney("0", portfolio.getTotalValue());
-        assertEquals(1, portfolio.getAuditLog().size());
+        assertEquals(1, auditLog().size());
 
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
         assertEquals(1, entry.reasons().size());
         assertEquals(RejectionReason.Code.UNKNOWN_ASSET, entry.reasons().get(0).getCode());
@@ -109,7 +109,7 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         assertMoney("1000", portfolio.getTotalValue());
 
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
         assertEquals(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE, entry.reasons().get(0).getCode());
     }
@@ -124,7 +124,7 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         assertMoney("1000", portfolio.getTotalValue());
 
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(AuditEntry.Status.REJECTED, entry.status());
         assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
     }
@@ -189,7 +189,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         PortfolioService second = new PortfolioService(new AssetRepository(jdbc),
                 new AppliedTransactionRepository(jdbc), new AuditRepository(jdbc));
         assertMoney("1500", second.getTotalValue());
-        assertEquals(1, second.getAuditLog().size());
+        assertEquals(1, second.getAuditLog(0, 10).items().size());
     }
 
     private void cleanDatabaseQuietly() {
@@ -218,7 +218,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", amount));
 
         assertMoney("1000", valueOf("AAPL"));
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(RejectionReason.Code.INVALID_AMOUNT, entry.reasons().get(0).getCode());
     }
 
@@ -228,7 +228,7 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", BigDecimal.ZERO));
 
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
     }
 
@@ -240,7 +240,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", new BigDecimal("0.0001")));
 
         assertMoney("0", valueOf("AAPL"));
-        assertEquals(AuditEntry.Status.REJECTED, portfolio.getAuditLog().get(1).status());
+        assertEquals(AuditEntry.Status.REJECTED, auditLog().get(1).status());
     }
 
     @Test
@@ -250,7 +250,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", new BigDecimal("0.0001")));
 
         assertEquals(Money.MAX, valueOf("AAPL"));
-        AuditEntry entry = portfolio.getAuditLog().get(0);
+        AuditEntry entry = auditLog().get(0);
         assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, entry.reasons().get(0).getCode());
     }
 }

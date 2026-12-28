@@ -3,6 +3,7 @@ package com.abdimaalik.portfolio.service;
 import com.abdimaalik.portfolio.model.Asset;
 import com.abdimaalik.portfolio.model.AuditEntry;
 import com.abdimaalik.portfolio.model.Money;
+import com.abdimaalik.portfolio.model.Page;
 import com.abdimaalik.portfolio.model.PortfolioSummary;
 import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
@@ -53,8 +54,8 @@ public class PortfolioService {
         return getSummary().totalValue();
     }
 
-    public List<AuditEntry> getAuditLog() {
-        return audit.findAll();
+    public Page<AuditEntry> getAuditLog(int page, int size) {
+        return new Page<>(audit.findPage(page, size), page, size, audit.count());
     }
 
     @Transactional

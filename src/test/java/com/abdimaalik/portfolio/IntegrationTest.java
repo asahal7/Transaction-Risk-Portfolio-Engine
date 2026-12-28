@@ -1,5 +1,6 @@
 package com.abdimaalik.portfolio;
 
+import com.abdimaalik.portfolio.model.AuditEntry;
 import com.abdimaalik.portfolio.service.MarketService;
 import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
@@ -68,6 +70,10 @@ public abstract class IntegrationTest {
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
         }
         fail("no connection became blocked on a lock");
+    }
+
+    protected List<AuditEntry> auditLog() {
+        return portfolio.getAuditLog(0, 10_000).items();
     }
 
     protected int countRows(String table) {

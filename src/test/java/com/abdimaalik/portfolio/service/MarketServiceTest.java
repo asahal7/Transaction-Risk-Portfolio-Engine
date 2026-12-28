@@ -32,7 +32,7 @@ class MarketServiceTest extends IntegrationTest {
 
         market.applyRates(() -> new BigDecimal("1.05"));
 
-        List<AuditEntry> entries = portfolio.getAuditLog();
+        List<AuditEntry> entries = auditLog();
         assertEquals(2, entries.size());
         AuditEntry b = entries.get(1);
         assertEquals(AuditEntry.EventType.MARKET_UPDATE, b.eventType());
@@ -70,7 +70,7 @@ class MarketServiceTest extends IntegrationTest {
             market.simulateFluctuations(random);
         }
 
-        for (AuditEntry entry : portfolio.getAuditLog()) {
+        for (AuditEntry entry : auditLog()) {
             assertTrue(entry.rate().compareTo(new BigDecimal("0.9")) >= 0
                     && entry.rate().compareTo(new BigDecimal("1.1")) <= 0, "rate " + entry.rate());
         }
@@ -98,7 +98,7 @@ class MarketServiceTest extends IntegrationTest {
 
         assertEquals(Money.MAX, valueOf("A"));
         assertMoney("1100", valueOf("B"));
-        AuditEntry skipped = portfolio.getAuditLog().get(0);
+        AuditEntry skipped = auditLog().get(0);
         assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, skipped.reasons().get(0).getCode());
     }
 }

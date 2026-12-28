@@ -5,7 +5,10 @@ import com.abdimaalik.portfolio.model.RejectionReason;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,29 +47,53 @@ public class AuditRepository {
         }
     }
 
-    public List<AuditEntry> findAll() {
-        return jdbc.sql("SELECT * FROM audit_log ORDER BY id")
-                .query((rs, row) -> new AuditEntry(
-                        rs.getLong("id"),
-                        rs.getTimestamp("created_at").toInstant(),
-                        AuditEntry.EventType.valueOf(rs.getString("event_type")),
-                        AuditEntry.Status.valueOf(rs.getString("status")),
-                        rs.getObject("transaction_id", UUID.class),
-                        rs.getString("asset_name"),
-                        rs.getBigDecimal("amount"),
-                        rs.getBigDecimal("rate"),
-                        rs.getBigDecimal("value_before"),
-                        rs.getBigDecimal("value_after"),
-                        rs.getObject("asset_version", Long.class),
-                        findReasons(rs.getLong("id"))))
-                .list();
+    /** Oldest first, with each entry's reasons loaded by the same query. */
+    public List<AuditEntry> findPage(int page, int size) {
+        return jdbc.sql("""
+                        SELECT a.*, r.code, r.message
+                        FROM (SELECT * FROM audit_log ORDER BY id LIMIT :size OFFSET :offset) a
+                        LEFT JOIN audit_rejection_reasons r ON r.audit_entry_id = a.id
+                        ORDER BY a.id, r.code
+                        """)
+                .param("size", size)
+                .param("offset", (long) page * size)
+                .query(AuditRepository::readEntries);
     }
 
-    private List<RejectionReason> findReasons(long auditEntryId) {
-        return jdbc.sql("SELECT code, message FROM audit_rejection_reasons WHERE audit_entry_id = ? ORDER BY code")
-                .param(auditEntryId)
-                .query((rs, row) -> new RejectionReason(
-                        RejectionReason.Code.valueOf(rs.getString("code")), rs.getString("message")))
-                .list();
+    public long count() {
+        return jdbc.sql("SELECT COUNT(*) FROM audit_log").query(Long.class).single();
+    }
+
+    /** An entry with several reasons spans several consecutive rows. */
+    private static List<AuditEntry> readEntries(ResultSet rs) throws SQLException {
+        List<AuditEntry> entries = new ArrayList<>();
+        List<RejectionReason> reasons = new ArrayList<>();
+        while (rs.next()) {
+            if (entries.isEmpty() || entries.getLast().id() != rs.getLong("id")) {
+                reasons = new ArrayList<>();
+                entries.add(readEntry(rs, reasons));
+            }
+            if (rs.getString("code") != null) {
+                reasons.add(new RejectionReason(
+                        RejectionReason.Code.valueOf(rs.getString("code")), rs.getString("message")));
+            }
+        }
+        return entries;
+    }
+
+    private static AuditEntry readEntry(ResultSet rs, List<RejectionReason> reasons) throws SQLException {
+        return new AuditEntry(
+                rs.getLong("id"),
+                rs.getTimestamp("created_at").toInstant(),
+                AuditEntry.EventType.valueOf(rs.getString("event_type")),
+                AuditEntry.Status.valueOf(rs.getString("status")),
+                rs.getObject("transaction_id", UUID.class),
+                rs.getString("asset_name"),
+                rs.getBigDecimal("amount"),
+                rs.getBigDecimal("rate"),
+                rs.getBigDecimal("value_before"),
+                rs.getBigDecimal("value_after"),
+                rs.getObject("asset_version", Long.class),
+                reasons);
     }
 }

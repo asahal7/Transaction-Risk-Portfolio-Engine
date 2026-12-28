@@ -11,10 +11,11 @@ import java.util.UUID;
  * <p>For an applied change, {@code valueBefore} and {@code valueAfter} are the
  * asset's own value, read and written under its row lock, and
  * {@code assetVersion} is the version the change produced. Fields that do not
- * apply to an entry are null.
+ * apply to an entry are null. The database assigns {@code id} and
+ * {@code createdAt} when the entry is inserted.
  */
 public record AuditEntry(
-        Long id,
+        long id,
         Instant createdAt,
         EventType eventType,
         Status status,
@@ -41,7 +42,7 @@ public record AuditEntry(
     }
 
     public static AuditEntry applied(Transaction tx, Asset before, Asset after) {
-        return new AuditEntry(null, null, eventTypeOf(tx), Status.APPLIED, tx.getId(), tx.getAssetName(),
+        return new AuditEntry(0, null, eventTypeOf(tx), Status.APPLIED, tx.getId(), tx.getAssetName(),
                 tx.getAmount(), null, before.getValue(), after.getValue(), after.getVersion(), List.of());
     }
 
@@ -50,17 +51,17 @@ public record AuditEntry(
         // An amount that breaks the money rules does not fit the column; the reason's message records it.
         BigDecimal amount = Money.findProblem(tx.getAmount()).isEmpty() ? tx.getAmount() : null;
         BigDecimal value = asset == null ? null : asset.getValue();
-        return new AuditEntry(null, null, eventTypeOf(tx), Status.REJECTED, tx.getId(), tx.getAssetName(),
+        return new AuditEntry(0, null, eventTypeOf(tx), Status.REJECTED, tx.getId(), tx.getAssetName(),
                 amount, null, value, value, asset == null ? null : asset.getVersion(), reasons);
     }
 
     public static AuditEntry marketUpdate(Asset before, Asset after, BigDecimal rate) {
-        return new AuditEntry(null, null, EventType.MARKET_UPDATE, Status.APPLIED, null, before.getName(),
+        return new AuditEntry(0, null, EventType.MARKET_UPDATE, Status.APPLIED, null, before.getName(),
                 null, rate, before.getValue(), after.getValue(), after.getVersion(), List.of());
     }
 
     public static AuditEntry marketUpdateRejected(Asset asset, BigDecimal rate) {
-        return new AuditEntry(null, null, EventType.MARKET_UPDATE, Status.REJECTED, null, asset.getName(),
+        return new AuditEntry(0, null, EventType.MARKET_UPDATE, Status.REJECTED, null, asset.getName(),
                 null, rate, asset.getValue(), asset.getValue(), asset.getVersion(),
                 List.of(new RejectionReason(RejectionReason.Code.VALUE_LIMIT_EXCEEDED,
                         "A rate of " + rate + " would take " + asset.getName() + " above " + Money.MAX + ".")));
