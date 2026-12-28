@@ -37,7 +37,7 @@ class DemoRunner implements CommandLineRunner {
 
         System.out.println("Initial Portfolio:");
         print(portfolio);
-        System.out.println("Initial Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
+        System.out.println("Initial Risk: " + portfolio.getSummary().risk());
 
         // Apply transactions
         Transaction buyStock = new Transaction(Transaction.Type.BUY, "Stock A", BigDecimal.valueOf(2000));
@@ -47,13 +47,13 @@ class DemoRunner implements CommandLineRunner {
 
         System.out.println("\nAfter Transactions:");
         print(portfolio);
-        System.out.println("Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
+        System.out.println("Risk: " + portfolio.getSummary().risk());
 
         // Simulate market changes
         RiskCalculator.simulateMarketFluctuations(portfolio);
         System.out.println("\nAfter Market Fluctuations:");
         print(portfolio);
-        System.out.println("Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
+        System.out.println("Risk: " + portfolio.getSummary().risk());
     }
 
     private static void print(PortfolioService portfolio) {

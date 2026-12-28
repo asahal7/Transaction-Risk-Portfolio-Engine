@@ -2,25 +2,27 @@ package com.abdimaalik.portfolio.service;
 
 import com.abdimaalik.portfolio.model.Asset;
 import com.abdimaalik.portfolio.model.Money;
+import com.abdimaalik.portfolio.model.PortfolioSummary;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import java.util.Random;
 
 public class RiskCalculator {
 
     private static Random random = new Random();
 
-    // Weighted risk based on asset value
-    public static double calculatePortfolioRisk(PortfolioService portfolio) {
-        double totalValue = portfolio.getTotalValue().doubleValue();
-        if (totalValue == 0) return 0;
-
-        double weightedRisk = 0;
-        for (Asset asset : portfolio.getAssets()) {
-            weightedRisk += (asset.getValue().doubleValue() / totalValue) * asset.getRisk();
+    /** Weighted risk: each asset's risk multiplied by its share of the total value. */
+    static PortfolioSummary calculate(List<Asset> assets) {
+        BigDecimal total = assets.stream().map(Asset::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.signum() == 0) {
+            return new PortfolioSummary(total, 0, assets.size());
         }
-        return weightedRisk;
+        double risk = assets.stream()
+                .mapToDouble(asset -> asset.getValue().doubleValue() / total.doubleValue() * asset.getRisk())
+                .sum();
+        return new PortfolioSummary(total, risk, assets.size());
     }
 
     // Simulate risk fluctuations

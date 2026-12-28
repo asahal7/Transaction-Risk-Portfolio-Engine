@@ -18,6 +18,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -131,15 +134,34 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.addAsset(new Asset("Stock", BigDecimal.valueOf(1000), 0.2));
         portfolio.addAsset(new Asset("Bond", BigDecimal.valueOf(1000), 0.0));
 
-        double risk = RiskCalculator.calculatePortfolioRisk(portfolio);
+        double risk = portfolio.getSummary().risk();
 
         // Equal weighting: (0.5 * 0.2) + (0.5 * 0.0) = 0.1
         assertEquals(0.1, risk, 1e-9);
     }
 
     @Test
+    void riskShouldComeFromOneSnapshotWhileTradesAreRunning() throws Exception {
+        // Every asset has risk 0.5, so any consistent snapshot must give 0.5.
+        portfolio.addAsset(new Asset("A", BigDecimal.valueOf(1000), 0.5));
+        portfolio.addAsset(new Asset("B", BigDecimal.valueOf(1000), 0.5));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> trades = pool.submit(() -> {
+                for (int i = 0; i < 200; i++) {
+                    portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "A", BigDecimal.valueOf(500)));
+                }
+            });
+            while (!trades.isDone()) {
+                assertEquals(0.5, portfolio.getSummary().risk(), 1e-9);
+            }
+            trades.get();
+        }
+    }
+
+    @Test
     void emptyPortfolioRiskShouldBeZero() {
-        assertEquals(0, RiskCalculator.calculatePortfolioRisk(portfolio));
+        assertEquals(0, portfolio.getSummary().risk());
     }
 
     @Test

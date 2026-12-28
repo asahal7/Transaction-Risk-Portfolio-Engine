@@ -3,6 +3,7 @@ package com.abdimaalik.portfolio.service;
 import com.abdimaalik.portfolio.model.Asset;
 import com.abdimaalik.portfolio.model.AuditEntry;
 import com.abdimaalik.portfolio.model.Money;
+import com.abdimaalik.portfolio.model.PortfolioSummary;
 import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
 import com.abdimaalik.portfolio.repository.AppliedTransactionRepository;
@@ -44,8 +45,12 @@ public class PortfolioService {
         return assets.findByName(name);
     }
 
+    public PortfolioSummary getSummary() {
+        return RiskCalculator.calculate(assets.findAll());
+    }
+
     public BigDecimal getTotalValue() {
-        return assets.findAll().stream().map(Asset::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return getSummary().totalValue();
     }
 
     public List<AuditEntry> getAuditLog() {
