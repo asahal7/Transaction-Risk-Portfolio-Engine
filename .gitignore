@@ -9,3 +9,6 @@ out/
 # Build output
 out/
 target/
+
+# Local credentials
+.env
