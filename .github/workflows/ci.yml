@@ -34,3 +34,16 @@ jobs:
         with:
           name: coverage-report
           path: target/site/jacoco
+
+  end-to-end:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the application and database
+        run: |
+          echo "DB_PASSWORD=$(openssl rand -hex 16)" > .env
+          docker compose up --build --wait
+      - name: Run the Postman collection
+        run: npx --yes newman@6.2.3 run postman/portfolio-engine.postman_collection.json
+      - if: failure()
+        run: docker compose logs

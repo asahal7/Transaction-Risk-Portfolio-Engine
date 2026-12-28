@@ -107,7 +107,13 @@ Errors use problem details ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) 
 mvn verify                    # needs Docker; coverage report in target/site/jacoco
 ```
 
-Integration tests run against a real PostgreSQL. They cover migrations from the original schema, database constraints, every endpoint and error, and crashes at each step of a trade, including a lost database connection. CI runs everything on each push and shows coverage in the job summary.
+To try the API by hand, import `postman/portfolio-engine.postman_collection.json` into Postman and run it from top to bottom against the Compose stack. Every request checks its own response, including the failures. From the command line:
+
+```bash
+npx newman run postman/portfolio-engine.postman_collection.json
+```
+
+Integration tests run against a real PostgreSQL. They cover migrations from the original schema, database constraints, every endpoint and error, and crashes at each step of a trade, including a lost database connection. CI runs everything on each push, including the Postman collection against the Compose stack, and shows coverage in the job summary.
 
 ## Limitations
 
