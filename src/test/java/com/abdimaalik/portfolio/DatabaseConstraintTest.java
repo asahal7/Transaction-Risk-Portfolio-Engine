@@ -37,6 +37,18 @@ class DatabaseConstraintTest extends IntegrationTest {
         assertRefused("UPDATE assets SET risk = '" + risk + "'::float8");
     }
 
+    @Test
+    void appliedTradesMustAddUp() {
+        String insert = "INSERT INTO audit_log (event_type, status, asset_name, amount, value_before, value_after, asset_version) VALUES ";
+
+        jdbc.update(insert + "('BUY', 'APPLIED', 'AAPL', 5, 100, 105, 1), ('SELL', 'APPLIED', 'AAPL', 5, 105, 100, 2)");
+        assertRefused(insert + "('BUY', 'APPLIED', 'AAPL', 5, 100, 106, 1)");
+        assertRefused(insert + "('SELL', 'APPLIED', 'AAPL', 5, 100, 105, 1)");
+        assertRefused(insert + "('BUY', 'APPLIED', 'AAPL', NULL, 100, 105, 1)");
+        assertRefused(insert + "('BUY', 'APPLIED', 'AAPL', 5, NULL, 105, 1)");
+        assertRefused(insert + "('MARKET_UPDATE', 'APPLIED', 'AAPL', NULL, 100, 105, 1)");
+    }
+
     private void assertRefused(String sql) {
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(sql));
     }

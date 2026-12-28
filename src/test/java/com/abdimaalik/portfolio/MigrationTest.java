@@ -40,9 +40,11 @@ class MigrationTest extends IntegrationTest {
             assertEquals(1, portfolio.getAuditLog().size());
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM applied_transactions", Integer.class));
 
+            assertEquals(AuditEntry.EventType.LEGACY, portfolio.getAuditLog().get(0).eventType());
+
             portfolio.applyTransaction(new Transaction(Transaction.Type.BUY, "AAPL", BigDecimal.valueOf(500)));
             assertMoney("2000", portfolio.getTotalValue());
-            assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog().get(1).getStatus());
+            assertEquals(AuditEntry.Status.APPLIED, portfolio.getAuditLog().get(1).status());
         }
 
         // Restarting must not try to migrate again.

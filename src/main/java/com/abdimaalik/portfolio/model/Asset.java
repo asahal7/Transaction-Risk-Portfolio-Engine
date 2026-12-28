@@ -8,8 +8,13 @@ public final class Asset {
     private final String name;
     private final BigDecimal value;
     private final double risk; // risk factor between 0 and 1
+    private final long version; // increases by one with every change to the value
 
     public Asset(String name, BigDecimal value, double risk) {
+        this(name, value, risk, 0);
+    }
+
+    public Asset(String name, BigDecimal value, double risk, long version) {
         requireValidName(name);
         Money.findProblem(value).ifPresent(problem -> {
             throw new IllegalArgumentException("Asset value " + problem + ".");
@@ -24,6 +29,7 @@ public final class Asset {
         this.name = name;
         this.value = value;
         this.risk = risk;
+        this.version = version;
     }
 
     static void requireValidName(String name) {
@@ -46,6 +52,10 @@ public final class Asset {
 
     public double getRisk() {
         return risk;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     @Override

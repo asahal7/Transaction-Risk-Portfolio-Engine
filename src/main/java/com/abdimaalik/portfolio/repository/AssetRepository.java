@@ -13,7 +13,7 @@ import java.util.Optional;
 public class AssetRepository {
 
     private static final RowMapper<Asset> ASSET = (rs, row) ->
-            new Asset(rs.getString("name"), rs.getBigDecimal("value"), rs.getDouble("risk"));
+            new Asset(rs.getString("name"), rs.getBigDecimal("value"), rs.getDouble("risk"), rs.getLong("version"));
 
     private final JdbcClient jdbc;
 
@@ -22,16 +22,16 @@ public class AssetRepository {
     }
 
     public List<Asset> findAll() {
-        return jdbc.sql("SELECT name, value, risk FROM assets ORDER BY name").query(ASSET).list();
+        return jdbc.sql("SELECT name, value, risk, version FROM assets ORDER BY name").query(ASSET).list();
     }
 
     public Optional<Asset> findByName(String name) {
-        return jdbc.sql("SELECT name, value, risk FROM assets WHERE name = ?").param(name).query(ASSET).optional();
+        return jdbc.sql("SELECT name, value, risk, version FROM assets WHERE name = ?").param(name).query(ASSET).optional();
     }
 
     /** Locks the asset's row until the surrounding transaction ends and returns its current state. */
     public Optional<Asset> lockByName(String name) {
-        return jdbc.sql("SELECT name, value, risk FROM assets WHERE name = ? FOR UPDATE")
+        return jdbc.sql("SELECT name, value, risk, version FROM assets WHERE name = ? FOR UPDATE")
                 .param(name).query(ASSET).optional();
     }
 
@@ -41,8 +41,13 @@ public class AssetRepository {
                 .update();
     }
 
-    public void updateValue(String name, BigDecimal value) {
-        jdbc.sql("UPDATE assets SET value = ? WHERE name = ?").params(value, name).update();
+    /** Sets the value and moves to the next version. The caller must hold the row lock. */
+    public Asset updateValue(Asset locked, BigDecimal value) {
+        return jdbc.sql("""
+                        UPDATE assets SET value = ?, version = version + 1 WHERE name = ?
+                        RETURNING name, value, risk, version
+                        """)
+                .params(value, locked.getName()).query(ASSET).single();
     }
 
     public void delete(String name) {

@@ -132,10 +132,10 @@ class PortfolioConcurrencyTest extends IntegrationTest {
                     appliedRows++;
                 }
             }
-            // after_total_value is read while the asset row lock is held, so it
+            // value_after is read while the asset row lock is held, so it
             // is the exact committed balance after each applied transaction.
             try (ResultSet rs = st.executeQuery(
-                    "SELECT transaction_id, after_total_value FROM audit_log WHERE status = 'APPLIED'")) {
+                    "SELECT transaction_id, value_after FROM audit_log WHERE status = 'APPLIED'")) {
                 while (rs.next()) {
                     auditApplied++;
                     auditAppliedIds.add((UUID) rs.getObject(1));

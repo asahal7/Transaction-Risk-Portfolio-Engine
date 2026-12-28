@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Base for tests that need the application running against a real Postgres.
@@ -48,6 +49,19 @@ public abstract class IntegrationTest {
     /** Compares amounts exactly, ignoring trailing zeros. */
     protected static void assertMoney(String expected, BigDecimal actual) {
         assertEquals(new BigDecimal(expected).stripTrailingZeros(), actual.stripTrailingZeros());
+    }
+
+    /** Returns once some connection is waiting for a lock held by another one. */
+    protected void waitUntilBlockedOnLock() throws InterruptedException {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        for (int attempt = 0; attempt < 500; attempt++) {
+            if (jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                    + " AND datname = current_database()", Integer.class) > 0) {
+                return;
+            }
+            Thread.sleep(10);
+        }
+        fail("no connection became blocked on a lock");
     }
 
     protected int countRows(String table) {

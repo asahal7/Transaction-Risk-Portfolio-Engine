@@ -2,75 +2,59 @@ package com.abdimaalik.portfolio.model;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-public final class AuditEntry {
+/**
+ * One row of the audit log.
+ *
+ * <p>For an applied change, {@code valueBefore} and {@code valueAfter} are the
+ * asset's own value, read and written under its row lock, and
+ * {@code assetVersion} is the version the change produced. Fields that do not
+ * apply to an entry are null.
+ */
+public record AuditEntry(
+        Long id,
+        Instant createdAt,
+        EventType eventType,
+        Status status,
+        UUID transactionId,
+        String assetName,
+        BigDecimal amount,
+        BigDecimal rate,
+        BigDecimal valueBefore,
+        BigDecimal valueAfter,
+        Long assetVersion,
+        List<RejectionReason> reasons) {
+
+    public enum EventType {
+        /** Written before entries described individual assets. */
+        LEGACY,
+        BUY,
+        SELL,
+        MARKET_UPDATE
+    }
 
     public enum Status {
         APPLIED,
         REJECTED
     }
 
-    private final UUID transactionId;
-    private final Instant timestamp;
-    private final Status status;
-    private final List<RejectionReason> reasons;
-    private final BigDecimal beforeTotalValue;
-    private final BigDecimal afterTotalValue;
-
-    public AuditEntry(UUID transactionId,
-                      Status status,
-                      List<RejectionReason> reasons,
-                      BigDecimal beforeTotalValue,
-                      BigDecimal afterTotalValue) {
-        this(transactionId, Instant.now(), status, reasons, beforeTotalValue, afterTotalValue);
+    public static AuditEntry applied(Transaction tx, Asset before, Asset after) {
+        return new AuditEntry(null, null, eventTypeOf(tx), Status.APPLIED, tx.getId(), tx.getAssetName(),
+                tx.getAmount(), null, before.getValue(), after.getValue(), after.getVersion(), List.of());
     }
 
-    /**
-     * Used when reconstructing an entry from a stored row, where the
-     * timestamp was already assigned at insert time.
-     */
-    public AuditEntry(UUID transactionId,
-                      Instant timestamp,
-                      Status status,
-                      List<RejectionReason> reasons,
-                      BigDecimal beforeTotalValue,
-                      BigDecimal afterTotalValue) {
-
-        this.transactionId = transactionId;
-        this.timestamp = timestamp;
-        this.status = status;
-        this.reasons = reasons == null
-                ? Collections.emptyList()
-                : Collections.unmodifiableList(reasons);
-        this.beforeTotalValue = beforeTotalValue;
-        this.afterTotalValue = afterTotalValue;
+    /** @param asset the locked asset, or null if the transaction was rejected before locking one */
+    public static AuditEntry rejected(Transaction tx, Asset asset, List<RejectionReason> reasons) {
+        // An amount that breaks the money rules does not fit the column; the reason's message records it.
+        BigDecimal amount = Money.findProblem(tx.getAmount()).isEmpty() ? tx.getAmount() : null;
+        BigDecimal value = asset == null ? null : asset.getValue();
+        return new AuditEntry(null, null, eventTypeOf(tx), Status.REJECTED, tx.getId(), tx.getAssetName(),
+                amount, null, value, value, asset == null ? null : asset.getVersion(), reasons);
     }
 
-    public UUID getTransactionId() {
-        return transactionId;
-    }
-
-    public Instant getTimestamp() {
-        return timestamp;
-    }
-
-    public Status getStatus() {
-        return status;
-    }
-
-    public List<RejectionReason> getReasons() {
-        return reasons;
-    }
-
-    public BigDecimal getBeforeTotalValue() {
-        return beforeTotalValue;
-    }
-
-    public BigDecimal getAfterTotalValue() {
-        return afterTotalValue;
+    private static EventType eventTypeOf(Transaction tx) {
+        return tx.getType() == Transaction.Type.BUY ? EventType.BUY : EventType.SELL;
     }
 }
-

@@ -80,7 +80,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         // Audit log should contain a rejection entry
         assertEquals(2, portfolio.getAuditLog().size());
         assertEquals(AuditEntry.Status.REJECTED,
-                portfolio.getAuditLog().get(1).getStatus());
+                portfolio.getAuditLog().get(1).status());
     }
 
     @Test
@@ -93,9 +93,9 @@ public class PortfolioServiceTest extends IntegrationTest {
         assertEquals(1, portfolio.getAuditLog().size());
 
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(AuditEntry.Status.REJECTED, entry.getStatus());
-        assertEquals(1, entry.getReasons().size());
-        assertEquals(RejectionReason.Code.UNKNOWN_ASSET, entry.getReasons().get(0).getCode());
+        assertEquals(AuditEntry.Status.REJECTED, entry.status());
+        assertEquals(1, entry.reasons().size());
+        assertEquals(RejectionReason.Code.UNKNOWN_ASSET, entry.reasons().get(0).getCode());
     }
 
     @Test
@@ -110,8 +110,8 @@ public class PortfolioServiceTest extends IntegrationTest {
         assertMoney("1000", portfolio.getTotalValue());
 
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(AuditEntry.Status.REJECTED, entry.getStatus());
-        assertEquals(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE, entry.getReasons().get(0).getCode());
+        assertEquals(AuditEntry.Status.REJECTED, entry.status());
+        assertEquals(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE, entry.reasons().get(0).getCode());
     }
 
     @Test
@@ -125,8 +125,8 @@ public class PortfolioServiceTest extends IntegrationTest {
         assertMoney("1000", portfolio.getTotalValue());
 
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(AuditEntry.Status.REJECTED, entry.getStatus());
-        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.getReasons().get(0).getCode());
+        assertEquals(AuditEntry.Status.REJECTED, entry.status());
+        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
     }
 
     @Test
@@ -219,7 +219,7 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         assertMoney("1000", valueOf("AAPL"));
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(RejectionReason.Code.INVALID_AMOUNT, entry.getReasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.INVALID_AMOUNT, entry.reasons().get(0).getCode());
     }
 
     @Test
@@ -229,7 +229,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", BigDecimal.ZERO));
 
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.getReasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT, entry.reasons().get(0).getCode());
     }
 
     @Test
@@ -240,7 +240,7 @@ public class PortfolioServiceTest extends IntegrationTest {
         portfolio.applyTransaction(new Transaction(Transaction.Type.SELL, "AAPL", new BigDecimal("0.0001")));
 
         assertMoney("0", valueOf("AAPL"));
-        assertEquals(AuditEntry.Status.REJECTED, portfolio.getAuditLog().get(1).getStatus());
+        assertEquals(AuditEntry.Status.REJECTED, portfolio.getAuditLog().get(1).status());
     }
 
     @Test
@@ -251,6 +251,6 @@ public class PortfolioServiceTest extends IntegrationTest {
 
         assertEquals(Money.MAX, valueOf("AAPL"));
         AuditEntry entry = portfolio.getAuditLog().get(0);
-        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, entry.getReasons().get(0).getCode());
+        assertEquals(RejectionReason.Code.VALUE_LIMIT_EXCEEDED, entry.reasons().get(0).getCode());
     }
 }

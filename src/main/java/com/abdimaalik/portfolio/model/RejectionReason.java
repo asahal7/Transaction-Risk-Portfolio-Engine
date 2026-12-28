@@ -3,6 +3,7 @@ package com.abdimaalik.portfolio.model;
 public final class RejectionReason {
 
     public enum Code {
+        /** No longer produced, but may be present in older audit entries. */
         NULL_TRANSACTION,
         DUPLICATE_TRANSACTION,
         UNKNOWN_ASSET,
