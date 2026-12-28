@@ -79,7 +79,7 @@ Portfolio state, applied transaction IDs, and the audit log are persisted in Pos
 
 ```bash
 docker compose up -d        # starts Postgres on localhost:5433
-mvn spring-boot:run -Dspring-boot.run.profiles=demo   # migrates the schema, then runs the console demo
+mvn spring-boot:run         # migrates the schema, then serves the API on localhost:8080
 ```
 
 Connection settings are read from environment variables (with sensible defaults matching `docker-compose.yml`):

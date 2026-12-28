@@ -84,6 +84,16 @@ public class PortfolioServiceTest extends IntegrationTest {
     }
 
     @Test
+    void addingAnAssetTwiceShouldKeepTheFirst() {
+        portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(1000), 0.2));
+
+        assertThrows(AssetAlreadyExistsException.class,
+                () -> portfolio.addAsset(new Asset("AAPL", BigDecimal.valueOf(5), 0.2)));
+
+        assertMoney("1000", valueOf("AAPL"));
+    }
+
+    @Test
     void unknownAssetTransactionShouldBeRejected() {
         Transaction tx = trade(Transaction.Type.BUY, "GHOST", BigDecimal.valueOf(100));
 

@@ -32,13 +32,16 @@ public final class Asset {
         this.version = version;
     }
 
+    /** Not blank, short enough for its column, and safe to store and log. */
+    public static boolean isValidName(String name) {
+        return name != null && !name.isBlank() && name.length() <= MAX_NAME_LENGTH
+                && name.chars().noneMatch(Character::isISOControl);
+    }
+
     static void requireValidName(String name) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Asset name must not be null or empty");
-        }
-        if (name.length() > MAX_NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Asset name must be at most " + MAX_NAME_LENGTH
-                    + " characters with no control characters");
+        if (!isValidName(name)) {
+            throw new IllegalArgumentException("Asset name must be 1 to " + MAX_NAME_LENGTH
+                    + " characters, not blank, with no control characters");
         }
     }
 

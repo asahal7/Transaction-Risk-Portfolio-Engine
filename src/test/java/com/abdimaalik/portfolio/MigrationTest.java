@@ -121,6 +121,7 @@ class MigrationTest extends IntegrationTest {
 
     private static ConfigurableApplicationContext startApplication(String url) {
         return new SpringApplicationBuilder(PortfolioApplication.class).run(
+                "--server.port=0",
                 "--spring.datasource.url=" + url,
                 "--spring.datasource.username=" + POSTGRES.getUsername(),
                 "--spring.datasource.password=" + POSTGRES.getPassword());

@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * One container (and one cached Spring context) is shared by every subclass to
  * keep memory use low; Testcontainers removes it when the JVM exits.
  */
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class IntegrationTest {
 
     @ServiceConnection

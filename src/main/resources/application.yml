@@ -5,6 +5,11 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:portfolio}
     username: ${DB_USER:portfolio}
     password: ${DB_PASSWORD:portfolio}
+    hikari:
+      connection-timeout: 5000 # fail fast instead of holding requests for 30 s
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   flyway:
     # Databases created before Flyway have tables but no migration history.
     # Baselining at 0 adopts them and still runs V1, which only creates

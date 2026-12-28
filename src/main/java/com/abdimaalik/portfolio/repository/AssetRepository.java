@@ -40,10 +40,13 @@ public class AssetRepository {
         return jdbc.sql("SELECT name, value, risk, version FROM assets ORDER BY name FOR UPDATE").query(ASSET).list();
     }
 
-    public void insert(Asset asset) {
-        jdbc.sql("INSERT INTO assets (name, value, risk) VALUES (?, ?, ?)")
+    public Asset insert(Asset asset) {
+        return jdbc.sql("""
+                        INSERT INTO assets (name, value, risk) VALUES (?, ?, ?)
+                        RETURNING name, value, risk, version
+                        """)
                 .params(asset.getName(), asset.getValue(), asset.getRisk())
-                .update();
+                .query(ASSET).single();
     }
 
     /** Sets the value and moves to the next version. The caller must hold the row lock. */

@@ -59,14 +59,11 @@ public class PortfolioService {
     }
 
     @Transactional
-    public void addAsset(Asset asset) {
-        if (asset == null) {
-            throw new IllegalArgumentException("Asset can not be null. Please enter a valid asset object");
-        }
+    public Asset addAsset(Asset asset) {
         try {
-            assets.insert(asset);
+            return assets.insert(asset);
         } catch (DuplicateKeyException e) {
-            throw new IllegalArgumentException("Asset already exists within the Portfolio. Unable to add duplicate.");
+            throw new AssetAlreadyExistsException(asset.getName());
         }
     }
 
