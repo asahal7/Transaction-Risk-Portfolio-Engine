@@ -9,9 +9,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Base for tests that need the application running against a real Postgres.
@@ -42,12 +45,17 @@ public abstract class IntegrationTest {
         }
     }
 
+    /** Compares amounts exactly, ignoring trailing zeros. */
+    protected static void assertMoney(String expected, BigDecimal actual) {
+        assertEquals(new BigDecimal(expected).stripTrailingZeros(), actual.stripTrailingZeros());
+    }
+
     protected int countRows(String table) {
         return new JdbcTemplate(dataSource).queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
     /** Current value of an asset that is expected to exist. */
-    protected double valueOf(String asset) {
+    protected BigDecimal valueOf(String asset) {
         return portfolio.findAsset(asset).orElseThrow().getValue();
     }
 }

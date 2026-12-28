@@ -6,8 +6,10 @@ public final class RejectionReason {
         NULL_TRANSACTION,
         DUPLICATE_TRANSACTION,
         UNKNOWN_ASSET,
+        INVALID_AMOUNT,
         NEGATIVE_OR_ZERO_AMOUNT,
-        INSUFFICIENT_ASSET_VALUE
+        INSUFFICIENT_ASSET_VALUE,
+        VALUE_LIMIT_EXCEEDED
     }
 
     private final Code code;

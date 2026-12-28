@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,7 +13,7 @@ import java.util.Optional;
 public class AssetRepository {
 
     private static final RowMapper<Asset> ASSET = (rs, row) ->
-            new Asset(rs.getString("name"), rs.getDouble("value"), rs.getDouble("risk"));
+            new Asset(rs.getString("name"), rs.getBigDecimal("value"), rs.getDouble("risk"));
 
     private final JdbcClient jdbc;
 
@@ -40,7 +41,7 @@ public class AssetRepository {
                 .update();
     }
 
-    public void updateValue(String name, double value) {
+    public void updateValue(String name, BigDecimal value) {
         jdbc.sql("UPDATE assets SET value = ? WHERE name = ?").params(value, name).update();
     }
 

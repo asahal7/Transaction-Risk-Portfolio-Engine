@@ -9,6 +9,8 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+
 /** The original console demo. Runs only with the "demo" profile. */
 @Component
 @Profile("demo")
@@ -24,9 +26,9 @@ class DemoRunner implements CommandLineRunner {
     public void run(String... args) {
         // Seed assets (skip any that already exist from a previous run)
         for (Asset asset : new Asset[] {
-                new Asset("Stock A", 1000, 0.2),
-                new Asset("Bond B", 5000, 0.05),
-                new Asset("Crypto C", 2000, 0.8)
+                new Asset("Stock A", BigDecimal.valueOf(1000), 0.2),
+                new Asset("Bond B", BigDecimal.valueOf(5000), 0.05),
+                new Asset("Crypto C", BigDecimal.valueOf(2000), 0.8)
         }) {
             if (portfolio.findAsset(asset.getName()).isEmpty()) {
                 portfolio.addAsset(asset);
@@ -38,8 +40,8 @@ class DemoRunner implements CommandLineRunner {
         System.out.println("Initial Risk: " + RiskCalculator.calculatePortfolioRisk(portfolio));
 
         // Apply transactions
-        Transaction buyStock = new Transaction(Transaction.Type.BUY, "Stock A", 2000);
-        Transaction sellBond = new Transaction(Transaction.Type.SELL, "Bond B", 1000);
+        Transaction buyStock = new Transaction(Transaction.Type.BUY, "Stock A", BigDecimal.valueOf(2000));
+        Transaction sellBond = new Transaction(Transaction.Type.SELL, "Bond B", BigDecimal.valueOf(1000));
         portfolio.applyTransaction(buyStock);
         portfolio.applyTransaction(sellBond);
 

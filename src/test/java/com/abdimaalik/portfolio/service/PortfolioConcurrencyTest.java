@@ -2,10 +2,12 @@ package com.abdimaalik.portfolio.service;
 
 import com.abdimaalik.portfolio.IntegrationTest;
 import com.abdimaalik.portfolio.model.Asset;
+import com.abdimaalik.portfolio.model.Money;
 import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -61,17 +63,15 @@ class PortfolioConcurrencyTest extends IntegrationTest {
 
     @Test
     void concurrentContendedTransactionsPreserveAllInvariants() throws Exception {
-        portfolio.addAsset(new Asset(ASSET, INITIAL_BALANCE, 0.5));
+        portfolio.addAsset(new Asset(ASSET, BigDecimal.valueOf(INITIAL_BALANCE), 0.5));
 
-        // Whole-number amounts keep the double arithmetic exact, so the final
-        // balance can be reconciled with assertEquals and no tolerance.
         Random random = new Random(SEED);
         Map<UUID, Long> deltaById = new HashMap<>();
         List<Transaction> submissions = new ArrayList<>(UNIQUE_TRANSACTIONS * SUBMISSIONS_PER_TRANSACTION);
         for (int i = 0; i < UNIQUE_TRANSACTIONS; i++) {
             boolean buy = random.nextBoolean();
             long amount = buy ? 1 + random.nextInt(100) : 1 + random.nextInt(150);
-            Transaction tx = new Transaction(buy ? Transaction.Type.BUY : Transaction.Type.SELL, ASSET, amount);
+            Transaction tx = new Transaction(buy ? Transaction.Type.BUY : Transaction.Type.SELL, ASSET, BigDecimal.valueOf(amount));
             deltaById.put(tx.getId(), buy ? amount : -amount);
             for (int s = 0; s < SUBMISSIONS_PER_TRANSACTION; s++) {
                 submissions.add(tx); // adjacent copies → raced by different threads
@@ -122,7 +122,7 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         int auditOtherRejected = 0;
         int auditRejectedEntries = 0;
         Set<UUID> auditAppliedIds = new HashSet<>();
-        double minCommittedBalance = Double.MAX_VALUE;
+        BigDecimal minCommittedBalance = Money.MAX;
 
         try (Connection conn = dataSource.getConnection();
              Statement st = conn.createStatement()) {
@@ -139,7 +139,7 @@ class PortfolioConcurrencyTest extends IntegrationTest {
                 while (rs.next()) {
                     auditApplied++;
                     auditAppliedIds.add((UUID) rs.getObject(1));
-                    minCommittedBalance = Math.min(minCommittedBalance, rs.getDouble(2));
+                    minCommittedBalance = minCommittedBalance.min(rs.getBigDecimal(2));
                 }
             }
             try (ResultSet rs = st.executeQuery(
@@ -164,7 +164,7 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         for (UUID id : appliedIds) {
             expectedBalance += deltaById.get(id);
         }
-        double finalBalance = valueOf(ASSET);
+        BigDecimal finalBalance = valueOf(ASSET);
 
         int totalSubmissions = submissions.size();
         int duplicatesBlocked = auditDuplicateRejected + blockedByIdempotencyKey.get();
@@ -205,11 +205,11 @@ class PortfolioConcurrencyTest extends IntegrationTest {
         assertEquals(appliedIds, auditAppliedIds);
 
         // No lost updates: balance reconciles exactly with the applied ledger.
-        assertEquals((double) expectedBalance, finalBalance);
+        assertMoney(String.valueOf(expectedBalance), finalBalance);
 
         // No overselling.
-        assertTrue(minCommittedBalance >= 0, "balance went negative: " + minCommittedBalance);
-        assertTrue(finalBalance >= 0);
+        assertTrue(minCommittedBalance.signum() >= 0, "balance went negative: " + minCommittedBalance);
+        assertTrue(finalBalance.signum() >= 0);
 
         // Full auditability: racing duplicates are rejected and audited, never
         // left to fail on the applied_transactions primary key.

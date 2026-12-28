@@ -1,4 +1,6 @@
 package com.abdimaalik.portfolio.model;
+
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public final class Transaction {
@@ -7,15 +9,13 @@ public final class Transaction {
     private final UUID id;
     private final Type type;
     private final String assetname;
-    private final double amount;
+    private final BigDecimal amount;
 
-    public Transaction(Type type, String assetname, double amount) {
+    public Transaction(Type type, String assetname, BigDecimal amount) {
         if (type == null) {
             throw new IllegalArgumentException("Transaction type cannot be null");
         }
-        if (assetname == null || assetname.trim().isEmpty()) {
-            throw new IllegalArgumentException("Asset name must not be null or empty");
-        }
+        Asset.requireValidName(assetname);
 
         this.type = type;
         this.assetname = assetname;
@@ -35,8 +35,13 @@ public final class Transaction {
         return assetname;
     }
 
-    public double getAmount() {
+    public BigDecimal getAmount() {
         return amount;
+    }
+
+    /** The signed change this transaction makes to the asset's value. */
+    public BigDecimal getDelta() {
+        return type == Type.BUY ? amount : amount.negate();
     }
 
     @Override

@@ -1,15 +1,24 @@
 package com.abdimaalik.portfolio.model;
 
+import java.math.BigDecimal;
+
 public final class Asset {
+    public static final int MAX_NAME_LENGTH = 255;
+
     private final String name;
-    private final double value;
+    private final BigDecimal value;
     private final double risk; // risk factor between 0 and 1
 
-    public Asset(String name, double value, double risk) {
-        if (value < 0){
+    public Asset(String name, BigDecimal value, double risk) {
+        requireValidName(name);
+        Money.findProblem(value).ifPresent(problem -> {
+            throw new IllegalArgumentException("Asset value " + problem + ".");
+        });
+        if (value.signum() < 0) {
             throw new IllegalArgumentException("Asset value cannot be negative.");
         }
-        if (risk < 0 || risk > 1) {
+        // Written so that NaN, which fails every comparison, is rejected too.
+        if (!(risk >= 0 && risk <= 1)) {
             throw new IllegalArgumentException("Risk must be between 0 and 1.");
         }
         this.name = name;
@@ -17,11 +26,21 @@ public final class Asset {
         this.risk = risk;
     }
 
+    static void requireValidName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Asset name must not be null or empty");
+        }
+        if (name.length() > MAX_NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Asset name must be at most " + MAX_NAME_LENGTH
+                    + " characters with no control characters");
+        }
+    }
+
     public String getName() {
         return name;
     }
 
-    public double getValue() {
+    public BigDecimal getValue() {
         return value;
     }
 

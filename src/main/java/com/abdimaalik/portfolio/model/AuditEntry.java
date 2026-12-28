@@ -1,5 +1,6 @@
 package com.abdimaalik.portfolio.model;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -16,14 +17,14 @@ public final class AuditEntry {
     private final Instant timestamp;
     private final Status status;
     private final List<RejectionReason> reasons;
-    private final double beforeTotalValue;
-    private final double afterTotalValue;
+    private final BigDecimal beforeTotalValue;
+    private final BigDecimal afterTotalValue;
 
     public AuditEntry(UUID transactionId,
                       Status status,
                       List<RejectionReason> reasons,
-                      double beforeTotalValue,
-                      double afterTotalValue) {
+                      BigDecimal beforeTotalValue,
+                      BigDecimal afterTotalValue) {
         this(transactionId, Instant.now(), status, reasons, beforeTotalValue, afterTotalValue);
     }
 
@@ -35,8 +36,8 @@ public final class AuditEntry {
                       Instant timestamp,
                       Status status,
                       List<RejectionReason> reasons,
-                      double beforeTotalValue,
-                      double afterTotalValue) {
+                      BigDecimal beforeTotalValue,
+                      BigDecimal afterTotalValue) {
 
         this.transactionId = transactionId;
         this.timestamp = timestamp;
@@ -64,11 +65,11 @@ public final class AuditEntry {
         return reasons;
     }
 
-    public double getBeforeTotalValue() {
+    public BigDecimal getBeforeTotalValue() {
         return beforeTotalValue;
     }
 
-    public double getAfterTotalValue() {
+    public BigDecimal getAfterTotalValue() {
         return afterTotalValue;
     }
 }

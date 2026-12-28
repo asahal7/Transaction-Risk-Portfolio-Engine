@@ -2,6 +2,7 @@ package com.abdimaalik.portfolio.service;
 
 import com.abdimaalik.portfolio.model.Asset;
 import com.abdimaalik.portfolio.model.AuditEntry;
+import com.abdimaalik.portfolio.model.Money;
 import com.abdimaalik.portfolio.model.RejectionReason;
 import com.abdimaalik.portfolio.model.Transaction;
 import com.abdimaalik.portfolio.repository.AppliedTransactionRepository;
@@ -11,6 +12,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -42,8 +44,8 @@ public class PortfolioService {
         return assets.findByName(name);
     }
 
-    public double getTotalValue() {
-        return assets.findAll().stream().mapToDouble(Asset::getValue).sum();
+    public BigDecimal getTotalValue() {
+        return assets.findAll().stream().map(Asset::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public List<AuditEntry> getAuditLog() {
@@ -69,13 +71,13 @@ public class PortfolioService {
 
     /** Pushes an updated asset value straight to the database (used by market-fluctuation simulations). */
     @Transactional
-    public void updateAssetValue(String name, double newValue) {
+    public void updateAssetValue(String name, BigDecimal newValue) {
         assets.updateValue(name, newValue);
     }
 
     @Transactional
     public void applyTransaction(Transaction tx) {
-        double before = getTotalValue();
+        BigDecimal before = getTotalValue();
 
         List<RejectionReason> reasons = validate(tx);
         if (!reasons.isEmpty()) {
@@ -84,9 +86,8 @@ public class PortfolioService {
             return;
         }
 
-        double current = assets.findByName(tx.getAssetName()).orElseThrow().getValue();
-        double delta = tx.getType() == Transaction.Type.BUY ? tx.getAmount() : -tx.getAmount();
-        assets.updateValue(tx.getAssetName(), current + delta);
+        BigDecimal current = assets.findByName(tx.getAssetName()).orElseThrow().getValue();
+        assets.updateValue(tx.getAssetName(), current.add(tx.getDelta()));
         appliedTransactions.insert(tx.getId());
         audit.insert(new AuditEntry(tx.getId(), AuditEntry.Status.APPLIED, List.of(), before, getTotalValue()));
     }
@@ -101,7 +102,12 @@ public class PortfolioService {
         }
 
         List<RejectionReason> reasons = new ArrayList<>();
-        if (tx.getAmount() <= 0) {
+        Optional<String> problem = Money.findProblem(tx.getAmount());
+        if (problem.isPresent()) {
+            return List.of(new RejectionReason(RejectionReason.Code.INVALID_AMOUNT,
+                    "Amount " + problem.get() + ". Got: " + tx.getAmount()));
+        }
+        if (tx.getAmount().signum() <= 0) {
             reasons.add(new RejectionReason(RejectionReason.Code.NEGATIVE_OR_ZERO_AMOUNT,
                     "Amount must be greater than zero. Got: " + tx.getAmount()));
         }
@@ -119,11 +125,15 @@ public class PortfolioService {
             return List.of(duplicate(tx));
         }
 
-        double available = asset.get().getValue();
-        if (tx.getType() == Transaction.Type.SELL && available < tx.getAmount()) {
+        BigDecimal available = asset.get().getValue();
+        if (tx.getType() == Transaction.Type.SELL && available.compareTo(tx.getAmount()) < 0) {
             reasons.add(new RejectionReason(RejectionReason.Code.INSUFFICIENT_ASSET_VALUE,
                     "Cannot sell " + tx.getAmount() + " from " + tx.getAssetName()
                             + " (only " + available + " available)."));
+        }
+        if (available.add(tx.getDelta()).compareTo(Money.MAX) > 0) {
+            reasons.add(new RejectionReason(RejectionReason.Code.VALUE_LIMIT_EXCEEDED,
+                    "Buying " + tx.getAmount() + " would take " + tx.getAssetName() + " above " + Money.MAX + "."));
         }
         return reasons;
     }

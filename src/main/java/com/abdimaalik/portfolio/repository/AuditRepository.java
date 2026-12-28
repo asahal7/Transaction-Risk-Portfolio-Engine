@@ -42,8 +42,8 @@ public class AuditRepository {
                         rs.getTimestamp("created_at").toInstant(),
                         AuditEntry.Status.valueOf(rs.getString("status")),
                         findReasons(rs.getLong("id")),
-                        rs.getDouble("before_total_value"),
-                        rs.getDouble("after_total_value")))
+                        rs.getBigDecimal("before_total_value"),
+                        rs.getBigDecimal("after_total_value")))
                 .list();
     }
 
