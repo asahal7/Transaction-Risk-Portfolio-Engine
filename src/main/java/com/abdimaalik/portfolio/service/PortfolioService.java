@@ -74,12 +74,6 @@ public class PortfolioService {
         assets.delete(name);
     }
 
-    /** Pushes an updated asset value straight to the database (used by market-fluctuation simulations). */
-    @Transactional
-    public void updateAssetValue(String name, BigDecimal newValue) {
-        assets.lockByName(name).ifPresent(asset -> assets.updateValue(asset, newValue));
-    }
-
     @Transactional
     public void applyTransaction(Transaction tx) {
         Objects.requireNonNull(tx, "Transaction cannot be null");

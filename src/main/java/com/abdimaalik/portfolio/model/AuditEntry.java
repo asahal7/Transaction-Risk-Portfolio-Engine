@@ -54,6 +54,18 @@ public record AuditEntry(
                 amount, null, value, value, asset == null ? null : asset.getVersion(), reasons);
     }
 
+    public static AuditEntry marketUpdate(Asset before, Asset after, BigDecimal rate) {
+        return new AuditEntry(null, null, EventType.MARKET_UPDATE, Status.APPLIED, null, before.getName(),
+                null, rate, before.getValue(), after.getValue(), after.getVersion(), List.of());
+    }
+
+    public static AuditEntry marketUpdateRejected(Asset asset, BigDecimal rate) {
+        return new AuditEntry(null, null, EventType.MARKET_UPDATE, Status.REJECTED, null, asset.getName(),
+                null, rate, asset.getValue(), asset.getValue(), asset.getVersion(),
+                List.of(new RejectionReason(RejectionReason.Code.VALUE_LIMIT_EXCEEDED,
+                        "A rate of " + rate + " would take " + asset.getName() + " above " + Money.MAX + ".")));
+    }
+
     private static EventType eventTypeOf(Transaction tx) {
         return tx.getType() == Transaction.Type.BUY ? EventType.BUY : EventType.SELL;
     }

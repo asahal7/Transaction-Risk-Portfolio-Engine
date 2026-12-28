@@ -27,4 +27,12 @@ public final class Money {
         }
         return Optional.empty();
     }
+
+    /**
+     * Multiplies a value by a market rate. This is the only place money is
+     * rounded: half to even, so ties do not drift in one direction over time.
+     */
+    public static BigDecimal applyRate(BigDecimal value, BigDecimal rate) {
+        return value.multiply(rate).setScale(DECIMAL_PLACES, RoundingMode.HALF_EVEN);
+    }
 }

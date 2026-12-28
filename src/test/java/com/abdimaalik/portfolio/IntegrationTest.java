@@ -1,5 +1,6 @@
 package com.abdimaalik.portfolio;
 
+import com.abdimaalik.portfolio.service.MarketService;
 import com.abdimaalik.portfolio.service.PortfolioService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,8 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -38,6 +41,9 @@ public abstract class IntegrationTest {
     @Autowired
     protected PortfolioService portfolio;
 
+    @Autowired
+    protected MarketService market;
+
     @BeforeEach
     protected void cleanDatabase() throws SQLException {
         try (Connection conn = dataSource.getConnection();
@@ -52,14 +58,14 @@ public abstract class IntegrationTest {
     }
 
     /** Returns once some connection is waiting for a lock held by another one. */
-    protected void waitUntilBlockedOnLock() throws InterruptedException {
+    protected void waitUntilBlockedOnLock() {
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         for (int attempt = 0; attempt < 500; attempt++) {
             if (jdbc.queryForObject("SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
                     + " AND datname = current_database()", Integer.class) > 0) {
                 return;
             }
-            Thread.sleep(10);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
         }
         fail("no connection became blocked on a lock");
     }

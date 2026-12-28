@@ -2,14 +2,15 @@ package com.abdimaalik.portfolio;
 
 import com.abdimaalik.portfolio.model.Asset;
 import com.abdimaalik.portfolio.model.Transaction;
+import com.abdimaalik.portfolio.service.MarketService;
 import com.abdimaalik.portfolio.service.PortfolioService;
-import com.abdimaalik.portfolio.service.RiskCalculator;
 
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Random;
 
 /** The original console demo. Runs only with the "demo" profile. */
 @Component
@@ -17,9 +18,11 @@ import java.math.BigDecimal;
 class DemoRunner implements CommandLineRunner {
 
     private final PortfolioService portfolio;
+    private final MarketService market;
 
-    DemoRunner(PortfolioService portfolio) {
+    DemoRunner(PortfolioService portfolio, MarketService market) {
         this.portfolio = portfolio;
+        this.market = market;
     }
 
     @Override
@@ -50,7 +53,7 @@ class DemoRunner implements CommandLineRunner {
         System.out.println("Risk: " + portfolio.getSummary().risk());
 
         // Simulate market changes
-        RiskCalculator.simulateMarketFluctuations(portfolio);
+        market.simulateFluctuations(new Random());
         System.out.println("\nAfter Market Fluctuations:");
         print(portfolio);
         System.out.println("Risk: " + portfolio.getSummary().risk());

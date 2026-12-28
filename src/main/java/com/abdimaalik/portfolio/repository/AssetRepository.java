@@ -35,6 +35,11 @@ public class AssetRepository {
                 .param(name).query(ASSET).optional();
     }
 
+    /** Locks every asset, in name order, until the surrounding transaction ends. */
+    public List<Asset> lockAll() {
+        return jdbc.sql("SELECT name, value, risk, version FROM assets ORDER BY name FOR UPDATE").query(ASSET).list();
+    }
+
     public void insert(Asset asset) {
         jdbc.sql("INSERT INTO assets (name, value, risk) VALUES (?, ?, ?)")
                 .params(asset.getName(), asset.getValue(), asset.getRisk())

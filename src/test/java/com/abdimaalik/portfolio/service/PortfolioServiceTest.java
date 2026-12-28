@@ -167,13 +167,13 @@ public class PortfolioServiceTest extends IntegrationTest {
     @Test
     void marketFluctuationsWithSeededRandomShouldBeDeterministic() {
         portfolio.addAsset(new Asset("Stock", BigDecimal.valueOf(1000), 0.2));
-        RiskCalculator.simulateMarketFluctuations(portfolio, new Random(42));
+        market.simulateFluctuations(new Random(42));
         BigDecimal totalA = portfolio.getTotalValue();
 
         cleanDatabaseQuietly();
 
         portfolio.addAsset(new Asset("Stock", BigDecimal.valueOf(1000), 0.2));
-        RiskCalculator.simulateMarketFluctuations(portfolio, new Random(42));
+        market.simulateFluctuations(new Random(42));
         BigDecimal totalB = portfolio.getTotalValue();
 
         assertEquals(totalA, totalB);
